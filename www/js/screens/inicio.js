@@ -1,0 +1,100 @@
+/*
+ * despensaPlus - tela Início
+ */
+(function (D) {
+  'use strict';
+
+  var utils = D.utils;
+  var storage = D.storage;
+  var sugestao = D.sugestao;
+  var ui = D.ui;
+
+  function render(el, ctx) {
+    var compras = storage.listarCompras();
+    var mes = utils.mesAtual();
+    var resumo = sugestao.resumoMes(compras, mes);
+    var recentes = compras.slice(0, 5);
+
+    var html = '<section class="tela tela--inicio">';
+
+    html += '<header class="topo">' +
+      '<div class="topo__marca">' +
+        '<img src="img/icon-64.png" alt="" class="topo__logo" width="44" height="44">' +
+        '<div class="topo__texto">' +
+          '<p class="topo__ola">despensaPlus</p>' +
+          '<h1 class="topo__titulo">' + utils.capitalizar(utils.formatarMes(mes)) + '</h1>' +
+        '</div>' +
+      '</div>' +
+      '<a class="botao-icone" href="#/config" aria-label="Configurações">' + ui.icone('config') + '</a>' +
+    '</header>';
+
+    html += '<div class="cartao cartao--destaque">' +
+      '<p class="destaque__rotulo">Gasto no mês</p>' +
+      '<p class="destaque__valor">' + utils.formatarMoeda(resumo.total) + '</p>' +
+      '<div class="destaque__stats">' +
+        '<div class="destaque__stat">' +
+          '<span>Itens</span>' +
+          '<strong>' + resumo.qtdItens + '</strong>' +
+        '</div>' +
+        '<div class="destaque__stat">' +
+          '<span>Mensal</span>' +
+          '<strong>' + utils.formatarMoeda(resumo.totalMensal) + '</strong>' +
+        '</div>' +
+        '<div class="destaque__stat">' +
+          '<span>Avulsa</span>' +
+          '<strong>' + utils.formatarMoeda(resumo.totalAvulsa) + '</strong>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+    html += '<a class="botao botao--primario botao--grande botao--bloco" href="#/compra/nova">' +
+      ui.icone('mais') + ' Adicionar compra' +
+    '</a>';
+
+    html += '<div class="secao">' +
+      '<div class="secao__cabecalho">' +
+        '<h2>Últimas compras</h2>' +
+        (compras.length ? '<a class="link" href="#/historico">Ver histórico</a>' : '') +
+      '</div>';
+
+    if (!recentes.length) {
+      html += ui.vazio({
+        icone: 'sacola',
+        titulo: 'Sua despensa começa aqui',
+        texto: 'Registre a primeira compra para acompanhar os gastos e receber sugestões para o próximo mês.',
+        acaoHtml: '<a class="botao botao--secundario" href="#/compra/nova">Registrar primeira compra</a>'
+      });
+    } else {
+      html += '<div class="lista-compras">';
+      recentes.forEach(function (compra) {
+        html += cartaoCompra(compra);
+      });
+      html += '</div>';
+    }
+
+    html += '</div>';
+    html += '</section>';
+
+    el.innerHTML = html;
+  }
+
+  function cartaoCompra(compra) {
+    var total = sugestao.totalCompra(compra);
+    var quantidade = compra.itens.length;
+
+    return '<a class="compra-linha" href="#/compra/' + encodeURIComponent(compra.id) + '">' +
+      '<span class="compra-linha__icone">' + ui.icone('sacola') + '</span>' +
+      '<span class="compra-linha__info">' +
+        '<span class="compra-linha__titulo">' + ui.badgeTipo(compra.tipo) + '</span>' +
+        '<span class="compra-linha__meta">' +
+          utils.formatarData(compra.data) + ' · ' + quantidade + ' ' + utils.plural(quantidade, 'item', 'itens') +
+        '</span>' +
+      '</span>' +
+      '<span class="compra-linha__valor">' + utils.formatarMoeda(total) + '</span>' +
+      '<span class="compra-linha__seta">' + ui.icone('seta') + '</span>' +
+    '</a>';
+  }
+
+  D.telas = D.telas || {};
+  D.telas.inicio = { render: render };
+})(window.Despensa);

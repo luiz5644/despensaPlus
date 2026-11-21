@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">despensaPlus</string>
+    <string name="title_activity_main">despensaPlus</string>
+    <string name="package_name">com.luiz5644.despensaplus</string>
+    <string name="custom_url_scheme">com.luiz5644.despensaplus</string>
+</resources>

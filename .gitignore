@@ -1,0 +1,21 @@
+# Dependências
+node_modules/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/.idea/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+*.iml
+.gradle/
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log

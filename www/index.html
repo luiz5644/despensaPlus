@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e7a46">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="despensaPlus - controle de compras de supermercado e despensa, 100% offline.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>despensaPlus</title>
+  <link rel="icon" type="image/png" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <div class="splash" id="splash">
+    <img class="splash__icone" src="img/icon-192.png" alt="" width="112" height="112">
+    <h1>despensaPlus</h1>
+    <p>Sua despensa em ordem</p>
+  </div>
+
+  <main id="app" class="app" aria-live="polite"></main>
+
+  <nav class="nav" id="nav" aria-label="Navegação principal">
+    <div class="nav__interno">
+      <a class="nav-item" data-nav="inicio" href="#/inicio" aria-label="Início">
+        <span class="nav-item__icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+        </span>
+        <span class="nav-item__rotulo">Início</span>
+      </a>
+
+      <a class="nav-item" data-nav="historico" href="#/historico" aria-label="Histórico">
+        <span class="nav-item__icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5V9h4.5"/><path d="M12 7.5V12l3 2"/></svg>
+        </span>
+        <span class="nav-item__rotulo">Histórico</span>
+      </a>
+
+      <a class="nav-item nav-item--add" data-nav="compra" href="#/compra/nova" aria-label="Adicionar compra">
+        <span class="nav-item__icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        </span>
+        <span class="nav-item__rotulo">Nova</span>
+      </a>
+
+      <a class="nav-item" data-nav="sugestao" href="#/sugestao" aria-label="Sugestão">
+        <span class="nav-item__icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg>
+        </span>
+        <span class="nav-item__rotulo">Sugestão</span>
+      </a>
+
+      <a class="nav-item" data-nav="config" href="#/config" aria-label="Configurações">
+        <span class="nav-item__icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9"/><path d="M17 6h3"/><path d="M4 12h3"/><path d="M11 12h9"/><path d="M4 18h11"/><path d="M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+        </span>
+        <span class="nav-item__rotulo">Ajustes</span>
+      </a>
+    </div>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <noscript>
+    <p style="padding:24px;text-align:center">O despensaPlus precisa do JavaScript ativado para funcionar.</p>
+  </noscript>
+
+  <script src="js/utils.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/sugestao.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/screens/inicio.js"></script>
+  <script src="js/screens/compra.js"></script>
+  <script src="js/screens/historico.js"></script>
+  <script src="js/screens/sugestao.js"></script>
+  <script src="js/screens/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

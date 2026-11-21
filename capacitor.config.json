@@ -1,0 +1,13 @@
+{
+  "appId": "com.luiz5644.despensaplus",
+  "appName": "despensaPlus",
+  "webDir": "www",
+  "backgroundColor": "#f4f7f5",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}
