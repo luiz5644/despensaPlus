@@ -222,17 +222,17 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
 
 O repositório possui uma GitHub Action configurada em `.github/workflows/build-apk.yml` que compila o APK de forma 100% automatizada e o publica na aba **Releases**.
 
-> **Versão atual:** `1.1.0` (`versionCode 3` no Android). Esta versão inclui o cadastro de compras por foto de nota fiscal e o painel de economia.
+> **Versão atual:** `1.1.1` (`versionCode 4` no Android). Esta versão inclui o cadastro de compras por foto de nota fiscal, o painel de economia e a correção do teste que impedia o build da `v1.1.0`.
 
 ### Passo a passo para gerar uma nova versão:
 
 1. Envie o código para a branch `main` e crie/envie a tag da versão:
    ```bash
    git add .
-   git commit -m "feat: cadastro de nota por foto e painel de economia"
+   git commit -m "fix: corrige teste do OCR e publica v1.1.1"
    git push origin main
-   git tag v1.1.0
-   git push origin v1.1.0
+   git tag v1.1.1
+   git push origin v1.1.1
    ```
 
 2. No GitHub, acesse a aba **Actions** e acompanhe o workflow **Build e Publicar APK Android**.

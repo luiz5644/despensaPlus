@@ -174,7 +174,11 @@
       );
     }
 
-    if (!navigator.onLine) {
+    var estaOnline = typeof config.isOnline === 'function'
+      ? config.isOnline()
+      : (typeof navigator !== 'undefined' && 'onLine' in navigator ? navigator.onLine : true);
+
+    if (!estaOnline) {
       throw new Error('Você está sem conexão com a internet. Verifique sua rede ou use o cadastro manual.');
     }
 

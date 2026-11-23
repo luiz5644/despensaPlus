@@ -1,6 +1,6 @@
 {
   "name": "despensaplus",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "despensaPlus - controle de compras de supermercado e despensa, 100% offline.",
   "scripts": {

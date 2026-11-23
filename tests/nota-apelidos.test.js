@@ -58,21 +58,13 @@ test('2. Resposta inválida do Worker, sem internet e foto ilegível: tratamento
     Despensa: {
       ocrConfig: {
         workerUrl: 'https://despensaplus-ocr.workers.dev/api/ocr-nota',
-        appToken: 'token-teste'
+        appToken: 'token-teste',
+        // O Node 20 do CI não possui navigator. Usamos o hook isOnline para
+        // simular a ausência de conexão de forma determinística.
+        isOnline: () => false
       }
     }
   };
-
-  // Mock seguro de navigator.onLine no Node 20+
-  try {
-    Object.defineProperty(globalThis.navigator, 'onLine', {
-      value: false,
-      configurable: true,
-      writable: true
-    });
-  } catch {
-    // Caso navigator não seja reconfigurável
-  }
 
   delete require.cache[require.resolve('../www/js/ocr.js')];
   const ocr = require('../www/js/ocr.js');
@@ -86,13 +78,7 @@ test('2. Resposta inválida do Worker, sem internet e foto ilegível: tratamento
   );
 
   // Cenário 2: Servidor online mas retorna erro 502 ou JSON inválido
-  try {
-    Object.defineProperty(globalThis.navigator, 'onLine', {
-      value: true,
-      configurable: true,
-      writable: true
-    });
-  } catch {}
+  global.window.Despensa.ocrConfig.isOnline = () => true;
 
   global.fetch = async () => ({
     ok: false,
