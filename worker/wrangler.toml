@@ -1,0 +1,10 @@
+name = "despensaplus-ocr"
+main = "index.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+NVIDIA_MODEL = "meta/llama-3.2-11b-vision-instruct"
+
+# Secrets necessários (defina via wrangler secret put):
+# - NVIDIA_API_KEY: chave da build.nvidia.com
+# - APP_TOKEN: token compartilhado com o app para proteção básica

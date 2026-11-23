@@ -56,6 +56,9 @@
     if (rota.nome === 'historico' && rota.params[0]) {
       tela = D.telas.mes;
       navAtivo = 'historico';
+    } else if (rota.nome === 'compra' && rota.params[0] === 'revisao-nota') {
+      tela = D.telas['revisao-nota'];
+      navAtivo = 'compra';
     } else if (rota.nome === 'compra') {
       tela = D.telas.compra;
       navAtivo = 'compra';

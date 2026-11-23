@@ -82,6 +82,20 @@
         voltarHash,
         acao
       ) +
+      (!editando ? (
+        '<div class="cartao cartao--destaque cartao--foto-nota">' +
+          '<div class="foto-nota__info">' +
+            '<div class="foto-nota__icone">' + ui.icone('camera') + '</div>' +
+            '<div class="foto-nota__texto">' +
+              '<strong>Cadastrar por foto da nota</strong>' +
+              '<p class="texto-ajuda">Fotografe o cupom fiscal para ler e preencher os itens automaticamente com IA.</p>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="botao botao--primario botao--bloco" id="btn-fotografar-nota">' +
+            ui.icone('camera') + ' Fotografar nota fiscal' +
+          '</button>' +
+        '</div>'
+      ) : '') +
       '<form id="form-compra" novalidate>' +
         '<div class="cartao">' +
           '<div class="campo">' +
@@ -563,6 +577,41 @@
         ui.toast(erro.message || 'Não foi possível salvar a compra.', 'erro');
       }
     });
+
+    var btnFotografar = el.querySelector('#btn-fotografar-nota');
+    if (btnFotografar) {
+      btnFotografar.addEventListener('click', async function () {
+        var loading = null;
+        try {
+          var foto = await D.ocr.capturarFoto();
+          if (!foto || !foto.base64) return;
+
+          loading = ui.mostrarCarregando('Lendo a nota fiscal...');
+          var dadosNota = await D.ocr.enviarParaOcr(foto.base64, foto.mimeType);
+          loading.fechar();
+
+          if (!dadosNota || !dadosNota.itens || !dadosNota.itens.length) {
+            ui.toast('Nenhum produto foi detectado na foto. Tente novamente ou cadastre manualmente.', 'erro');
+            return;
+          }
+
+          D.rascunhoNota = dadosNota;
+          ctx.navegar('#/compra/revisao-nota');
+        } catch (erro) {
+          if (loading) loading.fechar();
+          if (erro && erro.cancelado) return;
+
+          var msg = erro && erro.message ? erro.message : 'Falha ao processar a nota fiscal.';
+          ui.abrirModal('Não foi possível ler a nota',
+            '<p class="texto-ajuda">' + utils.escapeHtml(msg) + '</p>' +
+            '<p class="texto-ajuda">Você pode tentar tirar outra foto com mais iluminação ou continuar com o cadastro manual.</p>' +
+            '<div class="modal__acoes">' +
+              '<button type="button" class="botao botao--primario botao--bloco" data-fechar>Cadastrar manualmente</button>' +
+            '</div>'
+          );
+        }
+      });
+    }
 
     var btnExcluirCompra = el.querySelector('#btn-excluir-compra');
     if (btnExcluirCompra) {

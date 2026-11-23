@@ -2160,6 +2160,360 @@ body.teclado-aberto .botao-salvar-inline {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* --- Foto da Nota Fiscal --- */
+.cartao--foto-nota {
+  background: linear-gradient(135deg, rgba(30, 122, 70, 0.08) 0%, rgba(30, 122, 70, 0.02) 100%);
+  border: 1px dashed var(--cor-primaria);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.foto-nota__info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.foto-nota__icone {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(30, 122, 70, 0.14);
+  color: var(--cor-primaria);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.foto-nota__texto strong {
+  display: block;
+  font-size: .98rem;
+  color: var(--texto);
+  margin-bottom: 2px;
+}
+
+/* --- Loading Modal & Spinner --- */
+.modal-fundo--loading {
+  z-index: 9999;
+  background: rgba(23, 37, 28, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+.modal--loading {
+  text-align: center;
+  padding: 28px 24px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3.5px solid rgba(30, 122, 70, 0.2);
+  border-top-color: var(--cor-primaria);
+  border-radius: 50%;
+  animation: girar 0.8s linear infinite;
+}
+
+@keyframes girar {
+  to { transform: rotate(360deg); }
+}
+
+.loading-texto {
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--texto);
+}
+
+/* --- Tela de Revisão da Nota --- */
+.tela--revisao {
+  padding-bottom: 100px;
+}
+
+.item-revisao {
+  background: var(--card);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(23, 37, 28, 0.04);
+}
+
+.item-revisao__topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.item-revisao__nomes {
+  flex: 1;
+  min-width: 0;
+}
+
+.item-revisao__cupom-linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: .78rem;
+}
+
+.item-revisao__cupom-linha code {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: .8rem;
+  color: var(--texto);
+}
+
+.badge-vinculo {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.badge-vinculo--apelido {
+  background: #e8f5e9;
+  color: #1e7a46;
+}
+
+.badge-vinculo--exato {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+
+.badge-vinculo--similar {
+  background: #fff8e1;
+  color: #f57f17;
+}
+
+.badge-vinculo--novo {
+  background: #f3e5f5;
+  color: #7b1fa2;
+}
+
+.item-revisao__grid {
+  display: grid;
+  grid-template-columns: 2fr 2fr 2.5fr 2.5fr;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.item-revisao__grid .campo {
+  margin-bottom: 0;
+}
+
+.item-revisao__grid label {
+  font-size: .7rem;
+  color: var(--texto-suave);
+  margin-bottom: 2px;
+}
+
+.item-revisao__grid input,
+.item-revisao__grid select {
+  padding: 8px 6px;
+  font-size: .88rem;
+}
+
+.item-revisao__subtotal {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-align: right;
+  min-height: 52px;
+}
+
+.item-revisao__subtotal strong {
+  font-size: .95rem;
+  color: var(--cor-primaria);
+}
+
+.total-nota-bloco {
+  margin: 16px 0;
+  background: #fdfdfd;
+}
+
+.total-linha {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  font-size: .95rem;
+}
+
+.total-linha--impresso {
+  border-top: 1px dashed var(--borda);
+  margin-top: 6px;
+  padding-top: 8px;
+  color: var(--texto-suave);
+}
+
+.aviso-alerta--divergencia {
+  background: #fff9c4;
+  border: 1px solid #fbc02d;
+  color: #827717;
+  padding: 12px 14px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aviso-alerta--divergencia .icone {
+  width: 28px;
+  height: 28px;
+  color: #f57f17;
+  flex-shrink: 0;
+}
+
+.aviso-alerta--divergencia strong {
+  display: block;
+  font-size: .92rem;
+  color: #554400;
+}
+
+.aviso-alerta--divergencia p {
+  margin: 2px 0 0;
+  font-size: .8rem;
+}
+
+/* --- Card de Economia (Início & Sugestão) --- */
+.card-economia {
+  background: linear-gradient(135deg, #f4faf6 0%, #eaf4ed 100%);
+  border: 1px solid rgba(30, 122, 70, 0.2);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(30, 122, 70, 0.06);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card-economia:active {
+  transform: scale(0.99);
+}
+
+.card-economia__topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.card-economia__icone {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--cor-primaria);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.card-economia__tag {
+  display: inline-block;
+  font-size: .7rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--cor-primaria);
+  letter-spacing: .5px;
+}
+
+.card-economia__titulos strong {
+  display: block;
+  font-size: 1rem;
+  color: var(--texto);
+}
+
+.card-economia__rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid rgba(30, 122, 70, 0.12);
+  padding-top: 8px;
+  font-size: .78rem;
+  color: var(--texto-suave);
+}
+
+.card-economia__link {
+  color: var(--cor-primaria);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.card-economia-sugestao {
+  background: #fbfdfc;
+  border-left: 4px solid var(--cor-primaria);
+  margin-bottom: 16px;
+}
+
+.card-economia-sugestao__conteudo p {
+  margin: 6px 0 10px;
+  font-size: .9rem;
+  color: var(--texto);
+}
+
+/* Modal Detalhes de Economia */
+.modal-economia {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bloco-econ {
+  background: #fafafa;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.bloco-econ__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.lista-detalhe-econ {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+}
+
+.lista-detalhe-econ li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: .84rem;
+}
+
+.lista-detalhe-econ li:last-child {
+  border-bottom: none;
+}
+
+.texto-perigo {
+  color: #c62828;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2170,3 +2524,4 @@ body.teclado-aberto .botao-salvar-inline {
     scroll-behavior: auto !important;
   }
 }
+

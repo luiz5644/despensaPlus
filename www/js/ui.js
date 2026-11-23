@@ -33,7 +33,10 @@
     calendario: svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M3 10h18"/>'),
     tendencia: svg('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
     info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>'),
-    fechar: svg('<path d="M18 6 6 18"/><path d="M6 6l12 12"/>')
+    fechar: svg('<path d="M18 6 6 18"/><path d="M6 6l12 12"/>'),
+    camera: svg('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
+    economia: svg('<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
+    sparkles: svg('<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>')
   };
 
   function icone(nome) {
@@ -221,11 +224,38 @@
     '</div>';
   }
 
+  function mostrarCarregando(mensagem) {
+    var root = document.getElementById('modal-root');
+    var id = 'loading-' + Date.now();
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-fundo modal-fundo--loading';
+    overlay.id = id;
+    overlay.innerHTML =
+      '<div class="modal modal--loading" role="alert" aria-busy="true">' +
+        '<div class="spinner"></div>' +
+        '<p class="loading-texto">' + utils.escapeHtml(mensagem || 'Carregando...') + '</p>' +
+      '</div>';
+    root.appendChild(overlay);
+
+    return {
+      fechar: function () {
+        if (overlay && overlay.parentNode) {
+          overlay.parentNode.removeChild(overlay);
+        }
+      },
+      atualizarTexto: function (novoTexto) {
+        var p = overlay.querySelector('.loading-texto');
+        if (p) p.textContent = novoTexto;
+      }
+    };
+  }
+
   D.ui = {
     icone: icone,
     toast: toast,
     confirmar: confirmar,
     abrirModal: abrirModal,
+    mostrarCarregando: mostrarCarregando,
     baixarArquivo: baixarArquivo,
     copiarTexto: copiarTexto,
     cabecalho: cabecalho,

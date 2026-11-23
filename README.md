@@ -6,7 +6,16 @@ App mobile para controle de compras de supermercado e despensa, desenvolvido com
 
 ## 1. O que o app faz
 
-- **Registro de compras**: cadastre itens comprados com nome, quantidade (suporta decimais, ex.: `1,5 kg`) e valor unitário em reais (R$), com cálculo automático do total do item.
+- **Cadastro de itens por foto da nota fiscal (Novo na v1.1.0)**:
+  - Fotografe o cupom fiscal diretamente na tela "Nova compra" usando `@capacitor/camera` (com fallback no navegador).
+  - A imagem é otimizada no próprio dispositivo (~1600px, JPEG ~0,8) e processada por uma função intermediária na Cloudflare com modelo multimodal de visão da **NVIDIA API**.
+  - **Tela de revisão obrigatória**: confira os itens antes de salvar, com vinculação automática a produtos do app, detecção de unidades (`un`, `kg`, `g`, `l`, `ml`, `pct`, `cx`) e alerta amarelo caso a soma dos itens divirja do total impresso no cupom.
+  - **Dicionário inteligente de apelidos**: o app aprende as abreviações do cupom (ex.: `ARR TP1 5KG -> Arroz 5kg`) e liga automaticamente nas próximas compras.
+- **Painel de economia (Novo na v1.1.0)**:
+  - Estimativa local e realista de quanto você pode economizar no próximo mês seguindo a lista sugerida e aproveitando os melhores preços históricos.
+  - Composição detalhada: economia por sobras, economia por menor preço já pago e alertas de produtos mais caros em compras avulsas.
+  - Visualização no card do Início, por item na tela Sugestão e no Histórico mensal.
+- **Registro de compras manual**: cadastre itens comprados com nome, quantidade (suporta decimais, ex.: `1,5 kg`) e valor unitário em reais (R$), com cálculo automático do total do item e autocomplete.
 - **Tipos de compra**:
   - `Mensal`: a compra grande do mês.
   - `Avulsa`: compras menores feitas ao longo do mês quando algum item acaba.
@@ -22,7 +31,7 @@ App mobile para controle de compras de supermercado e despensa, desenvolvido com
   - Ao salvar uma nova **compra mensal**, as sobras ativas são arquivadas no mês da compra e aparecem no Histórico em **“Sobras daquele mês”**.
 - **Sugestão para a próxima compra**:
   - Calcula automaticamente a quantidade sugerida somando o que foi comprado no mês anterior (compra mensal + compras avulsas) e **descontando as sobras ativas**.
-  - Mostra a conta de cada item (`Comprou 10 | Sobrou 3 | Sugerido 7`) e separa em **“Já tem em casa”** os itens que a sobra cobre por completo, fora do total estimado.
+  - Mostra a conta de cada item (`Comprou 10 | Sobrou 3 | Sugerido 7 | Menor preço R$ 4,90`) e separa em **“Já tem em casa”** os itens que a sobra cobre por completo, fora do total estimado.
   - Usa o valor unitário da última compra do item para estimar o valor total apenas das quantidades sugeridas.
   - A lista gerada é totalmente editável (permite ajustar quantidades, remover produtos ou adicionar manualmente um item de “Já tem em casa”) e permite gerar uma nova compra em 1 clique.
 - **Teclado no Android**:
@@ -32,54 +41,137 @@ App mobile para controle de compras de supermercado e despensa, desenvolvido com
   - Ao fechar o teclado, as barras voltam com uma transição curta, sem salto de layout.
 - **100% Offline e Seguro**:
   - Todos os dados ficam salvos localmente no aparelho (`localStorage`).
-  - Não requer login nem conexão com a internet.
-  - Backup completo em arquivo JSON (exportação e importação), incluindo as sobras. Backups antigos sem o campo `sobras` continuam compatíveis.
+  - Não requer login nem banco de dados na nuvem.
+  - Backup completo em arquivo JSON (exportação e importação), incluindo compras, sobras e apelidos. Backups antigos continuam 100% compatíveis.
 
 ---
 
-## 2. Regra de Sugestão e Exemplos Validados
+## 2. Leitura da Nota Fiscal por Foto & Cloudflare Worker
+
+A leitura de cupom fiscal é intermediada por um Cloudflare Worker leve e gratuito localizado na pasta `/worker`.
+
+### Como funciona a segurança:
+- **Nenhuma chave secreta fica no app**: a `NVIDIA_API_KEY` fica armazenada exclusivamente nos Secrets da Cloudflare.
+- O app envia apenas a imagem reduzida e um token de aplicação (`X-App-Token`), configurado em `www/js/ocr-config.js`. Este token atua como barreira básica de uso contra terceiros.
+- A imagem nunca é salva em disco nem gravada em logs no servidor.
+
+### Passo a passo para configurar o Cloudflare Worker (Plano Gratuito):
+
+1. **Crie sua conta na Cloudflare e instale o Wrangler**:
+   - Crie uma conta gratuita em [cloudflare.com](https://cloudflare.com) se ainda não tiver.
+   - No terminal, instale o utilitário oficial:
+     ```bash
+     npm install -g wrangler
+     ```
+   - Faça login na sua conta:
+     ```bash
+     wrangler login
+     ```
+
+2. **Obtenha a chave gratuita da NVIDIA**:
+   - Acesse o catálogo da [build.nvidia.com](https://build.nvidia.com).
+   - Gere uma API Key gratuita (ela inicia com `nvapi-...`).
+
+3. **Configure os Secrets no Worker**:
+   - Entre na pasta `/worker` do projeto:
+     ```bash
+     cd worker
+     ```
+   - Defina a chave da NVIDIA:
+     ```bash
+     wrangler secret put NVIDIA_API_KEY
+     # Cole sua chave da NVIDIA quando solicitado
+     ```
+   - Defina o token do aplicativo (crie uma senha/token de sua preferência):
+     ```bash
+     wrangler secret put APP_TOKEN
+     # Digite o token escolhido (ex: meu-token-secreto-123)
+     ```
+
+4. **Faça o deploy do Worker**:
+   ```bash
+   wrangler deploy
+   ```
+   O Wrangler exibirá a URL publicada do seu Worker, por exemplo:
+   `https://despensaplus-ocr.<seu-subdominio>.workers.dev`
+
+5. **Configure a URL no aplicativo**:
+   - Abra o arquivo `www/js/ocr-config.js` no projeto.
+   - Atualize os campos com a URL e o token que você definiu:
+     ```javascript
+     return {
+       workerUrl: 'https://despensaplus-ocr.<seu-subdominio>.workers.dev',
+       appToken: 'meu-token-secreto-123'
+     };
+     ```
+   - Pronto! O botão "Fotografar nota" na tela "Nova compra" já estará conectado.
+
+---
+
+## 3. Painel de Economia
+
+O app calcula estimativas de economia locais, sempre rotuladas como **"estimativa"**, sem prometer valores:
+
+1. **Economia por sobras**: quando o que sobrou em casa reduz a compra do mês seguinte:
+   $$\text{Economia por sobras} = \sum (\text{quantidade que deixou de ser sugerida} \times \text{último valor unitário})$$
+2. **Economia por preço histórico**: para cada item da sugestão, calcula o potencial caso você encontre o produto pelo menor valor já pago:
+   $$\text{Economia por preço} = \sum (\text{quantidade sugerida} \times (\text{último preço} - \text{menor preço}))$$
+3. **Alerta de compras avulsas**: o app monitora a média de preços entre compras mensais e compras avulsas e avisa quais produtos costumam sair mais caros se comprados avulsos durante o mês.
+4. **Total estimado**:
+   $$\text{Total Potencial} = \text{Economia por sobras} + \text{Economia por preço}$$
+   Toque no card de economia no Início ou no rodapé da Sugestão para ver a composição detalhada item a item.
+
+---
+
+## 4. Regra de Sugestão e Exemplos Validados
 
 Para cada produto, a quantidade sugerida para a compra do próximo mês é a **soma de todas as quantidades compradas no mês anterior** (compra mensal + avulsas daquele mês) **menos as sobras ativas**:
 
 $$\text{Qtd. Sugerida} = \max\left(0,\ \sum \text{Qtd. Mensal} + \sum \text{Qtd. Avulsa} - \text{Sobra ativa}\right)$$
 
-- Se o resultado for **maior que zero**, o item entra na lista sugerida e no total estimado.
-- Se o resultado for **zero ou negativo**, o item vai para **“Já tem em casa”**, não entra no total e pode ser adicionado manualmente à lista.
-- O preço de referência é o valor unitário da última compra de cada item. Se o mês imediatamente anterior não tiver registros, o app utiliza o mês com compras mais recente.
-
 ### Exemplos práticos:
 1. **Sem sobras** — mês anterior: 10 Arroz e 5 Feijão (mensal) + 5 Feijão (avulsa).
    - Sugestão: **10 Arroz** e **10 Feijão**.
-2. **Sobra de 3 Arroz** — mesma base do exemplo 1.
+2. **Sobra de 3 Arroz** — mesma base do exemplo 1:
    - Sugestão: **7 Arroz** (`10 − 3`) e **10 Feijão**.
-3. **Sobra de 10 Feijão** — mesma base do exemplo 1.
+   - Economia por sobras: $3 \times \text{R\$} 5{,}00 = \text{R\$} 15{,}00$.
+   - Se o menor preço histórico foi R$ 4,50: economia por preço sobre as 7 sugeridas = $7 \times (5{,}00 - 4{,}50) = \text{R\$} 3{,}50$.
+   - Potencial total de economia: **R$ 18,50**.
+3. **Sobra de 10 Feijão** — mesma base do exemplo 1:
    - Feijão vai para **“Já tem em casa”** (`10 − 10 = 0`), fica fora do total estimado, com opção de adicionar manualmente.
-4. **Ciclo mensal** — ao registrar a nova compra mensal, as sobras ativas são arquivadas. A sugestão seguinte usa o novo mês como base e **não desconta a sobra arquivada outra vez**.
+4. **Ciclo mensal**: ao registrar nova compra mensal, as sobras ativas são arquivadas para não serem descontadas duas vezes.
 
-Esses cálculos e o ciclo de arquivamento são cobertos por testes unitários automatizados em `tests/sugestao.test.js` e `tests/sobras.test.js`.
+Esses cálculos são cobertos por **25 testes automatizados** em `tests/`.
 
 ---
 
-## 3. Estrutura do Projeto
+## 5. Estrutura do Projeto
 
 ```text
 ├── .github/workflows/
 │   └── build-apk.yml           # CI/CD: compilação e release do APK no GitHub
 ├── android/                    # Projeto nativo Android (Capacitor)
+├── worker/                     # Cloudflare Worker para leitura de notas fiscais
+│   ├── wrangler.toml           # Configuração do Worker
+│   └── index.js                # Lógica de validação e comunicação com a NVIDIA API
 ├── www/                        # Código web do app
 │   ├── index.html              # Estrutura e navegação principal
 │   ├── css/
-│   │   └── styles.css          # Estilos mobile-first, tema verde, acessível
+│   │   └── styles.css          # Estilos mobile-first, tema verde, revisão e economia
 │   ├── img/                    # Ícones do app (64px, 192px, 512px)
 │   └── js/
 │       ├── utils.js            # Formatadores pt-BR (R$, datas, quantidades)
-│       ├── storage.js          # Persistência local (CRUD e backup JSON)
-│       ├── sugestao.js         # Lógica de cálculo, resumo e sugestões
+│       ├── storage.js          # Persistência local, apelidos e backup JSON
+│       ├── sugestao.js         # Lógica de cálculo, resumo, unidades e sugestões
+│       ├── economia.js         # Cálculos de economia e modal de composição
+│       ├── ocr-config.js       # Configuração de URL e token do Worker
+│       ├── ocr.js              # Captura e redimensionamento de fotos
 │       ├── ui.js               # Componentes de interface (toasts, modais, cabeçalhos)
 │       ├── teclado.js          # Detecção do teclado virtual e ajuste das barras fixas
 │       ├── screens/            # Telas do app
-│       │   ├── inicio.js       # Resumo do mês atual, últimas compras e atalho de sobras
-│       │   ├── compra.js       # Cadastro e edição de compras e itens (com autocomplete)
+│       │   ├── inicio.js       # Resumo do mês, últimas compras, sobras e card economia
+│       │   ├── compra.js       # Formulário manual e botão de fotografar nota
+│       │   ├── revisao-nota.js # Conferência obrigatória de cupom, vínculos e alertas
 │       │   ├── historico.js    # Meses, comparação, detalhes e sobras arquivadas
 │       │   ├── sugestao.js     # Lista sugerida, conta por item e "Já tem em casa"
 │       │   ├── sobras.js       # Registro, edição e exclusão das sobras do mês
@@ -88,7 +180,10 @@ Esses cálculos e o ciclo de arquivamento são cobertos por testes unitários au
 ├── tests/
 │   ├── sugestao.test.js        # Testes da lógica de negócios e sugestão
 │   ├── sobras.test.js          # Testes de sobras, arquivamento e backup
-│   └── teclado.test.js         # Testes do controlador de teclado, CSS e manifesto
+│   ├── teclado.test.js         # Testes do controlador de teclado e CSS
+│   ├── nota-apelidos.test.js   # Testes de leitura de nota, apelidos e divergência
+│   ├── economia.test.js        # Testes de economia por sobras e menor preço
+│   └── seguranca-chaves.test.js# Testes de integridade de backup e segurança de chaves
 ├── capacitor.config.json       # Configuração do Capacitor (appId: com.luiz5644.despensaplus)
 ├── package.json
 └── README.md
@@ -96,7 +191,7 @@ Esses cálculos e o ciclo de arquivamento são cobertos por testes unitários au
 
 ---
 
-## 4. Como testar no navegador
+## 6. Como testar no navegador
 
 Você pode testar e navegar pelo app diretamente no computador ou no navegador do celular:
 
@@ -116,44 +211,42 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
    ```
    *(Ou abra diretamente o arquivo `www/index.html` em qualquer navegador)*
 
-4. Para rodar a suíte de testes unitários (sugestão, sobras, backup e teclado):
+4. Para rodar a suíte completa de testes unitários:
    ```bash
    npm test
    ```
 
 ---
 
-## 5. Como gerar o APK via GitHub Actions
+## 7. Como gerar o APK via GitHub Actions
 
 O repositório possui uma GitHub Action configurada em `.github/workflows/build-apk.yml` que compila o APK de forma 100% automatizada e o publica na aba **Releases**.
 
-> **Versão atual:** `1.0.1` (`versionCode 2` no Android). Esta versão adiciona as sobras do mês e o ajuste das barras fixas com o teclado aberto.
+> **Versão atual:** `1.1.0` (`versionCode 3` no Android). Esta versão inclui o cadastro de compras por foto de nota fiscal e o painel de economia.
 
 ### Passo a passo para gerar uma nova versão:
 
-1. Envie o código para o `main` e crie/envie a tag da versão:
+1. Envie o código para a branch `main` e crie/envie a tag da versão:
    ```bash
    git add .
-   git commit -m "feat: sobras do mês e ajuste do teclado"
+   git commit -m "feat: cadastro de nota por foto e painel de economia"
    git push origin main
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.1.0
+   git push origin v1.1.0
    ```
 
 2. No GitHub, acesse a aba **Actions** e acompanhe o workflow **Build e Publicar APK Android**.
 3. O workflow irá:
    - Configurar o ambiente com **Node 20** e **Java 17**.
-   - Executar os testes unitários.
+   - Executar todos os testes automatizados (`npm test`).
    - Sincronizar os assets web com o projeto Android (`npx cap sync android`).
    - Compilar o APK não assinado instalável (`./gradlew assembleDebug`).
    - Disponibilizar o arquivo `despensaPlus.apk` como **Artifact** da execução e anexá-lo automaticamente ao **Release** correspondente à tag.
 4. Quando a execução terminar, acesse a aba **Releases** do repositório no GitHub e faça o download do arquivo **`despensaPlus.apk`**.
 
-> **Dica:** Você também pode gerar o APK manualmente a qualquer momento indo na aba **Actions** > selecionar **Build e Publicar APK Android** > clicar em **Run workflow**.
-
 ---
 
-## 6. Como instalar o APK no celular Android
+## 8. Como instalar o APK no celular Android
 
 1. Baixe o arquivo `despensaPlus.apk` no seu celular Android (via download direto do GitHub Releases, WhatsApp, Drive, etc.).
 2. Abra o arquivo baixado no celular.

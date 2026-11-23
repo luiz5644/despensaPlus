@@ -64,6 +64,30 @@
       '<span class="sobras-resumo__seta">' + ui.icone('seta') + '</span>' +
     '</a>';
 
+    var painelEcon = D.economia ? D.economia.calcularPainelEconomia(compras, sobrasAtivas) : null;
+    if (painelEcon) {
+      var compMes = painelEcon.comparacaoMes;
+      var textoComp = compMes.temDadosAnteriores
+        ? (compMes.diferenca > 0
+            ? '+' + utils.formatarMoeda(compMes.diferenca) + ' (' + compMes.percentual + '%) vs mês anterior'
+            : utils.formatarMoeda(Math.abs(compMes.diferenca)) + ' a menos vs mês anterior')
+        : 'Sem compras no mês anterior';
+
+      html += '<div class="card-economia" id="card-economia-inicio" role="button" tabindex="0" aria-label="Abrir detalhes do painel de economia">' +
+        '<div class="card-economia__topo">' +
+          '<div class="card-economia__icone">' + ui.icone('economia') + '</div>' +
+          '<div class="card-economia__titulos">' +
+            '<span class="card-economia__tag">Painel de Economia · Estimativa</span>' +
+            '<strong>Você pode economizar cerca de ' + utils.formatarMoeda(painelEcon.totalPotencial) + '</strong>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-economia__rodape">' +
+          '<span>' + textoComp + '</span>' +
+          '<span class="card-economia__link">Ver composição ' + ui.icone('seta') + '</span>' +
+        '</div>' +
+      '</div>';
+    }
+
     html += '<div class="secao">' +
       '<div class="secao__cabecalho">' +
         '<h2>Últimas compras</h2>' +
@@ -89,6 +113,19 @@
     html += '</section>';
 
     el.innerHTML = html;
+
+    var cardEcon = el.querySelector('#card-economia-inicio');
+    if (cardEcon && painelEcon && D.economia) {
+      cardEcon.addEventListener('click', function () {
+        D.economia.abrirModalDetalhes(ui, painelEcon);
+      });
+      cardEcon.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          D.economia.abrirModalDetalhes(ui, painelEcon);
+        }
+      });
+    }
   }
 
   function cartaoCompra(compra) {

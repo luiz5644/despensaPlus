@@ -11,7 +11,7 @@
   var VERSAO = 2;
 
   function estadoVazio() {
-    return { versao: VERSAO, produtos: [], compras: [], sobras: [] };
+    return { versao: VERSAO, produtos: [], compras: [], sobras: [], apelidos: [] };
   }
 
   function normalizarProduto(produto) {
@@ -36,10 +36,23 @@
     if (!Number.isFinite(quantidade) || quantidade <= 0) return null;
     if (!Number.isFinite(valorUnitario) || valorUnitario < 0) return null;
 
+    var unidade = String(item.unidade || 'un').toLowerCase().trim();
+    var unidadesValidas = ['un', 'kg', 'g', 'l', 'ml', 'pct', 'cx'];
+    if (unidadesValidas.indexOf(unidade) === -1) {
+      if (unidade.indexOf('kg') >= 0 || unidade.indexOf('kilo') >= 0) unidade = 'kg';
+      else if (unidade.indexOf('gram') >= 0 || unidade === 'gr') unidade = 'g';
+      else if (unidade.indexOf('lit') >= 0 || unidade === 'lt') unidade = 'l';
+      else if (unidade.indexOf('ml') >= 0) unidade = 'ml';
+      else if (unidade.indexOf('pac') >= 0 || unidade.indexOf('pct') >= 0) unidade = 'pct';
+      else if (unidade.indexOf('cai') >= 0 || unidade.indexOf('cx') >= 0) unidade = 'cx';
+      else unidade = 'un';
+    }
+
     return {
       id: String(item.id || utils.uid('item')),
       produtoId: item.produtoId ? String(item.produtoId) : null,
       nome: nome,
+      unidade: unidade,
       quantidade: utils.arredondar(quantidade, 3),
       valorUnitario: utils.arredondar(valorUnitario, 2)
     };
@@ -96,6 +109,23 @@
       data: data,
       status: status,
       mesReferencia: mesReferencia
+    };
+  }
+
+  function normalizarApelido(apelido) {
+    if (!apelido || typeof apelido !== 'object') return null;
+    var texto = String(apelido.textoCupom || apelido.texto || '').trim();
+    if (!texto) return null;
+
+    var chaveCupom = utils.normalizar(texto);
+    if (!chaveCupom) return null;
+
+    return {
+      id: String(apelido.id || utils.uid('apelido')),
+      textoCupom: texto,
+      chaveCupom: chaveCupom,
+      produtoId: apelido.produtoId ? String(apelido.produtoId) : null,
+      produtoNome: String(apelido.produtoNome || apelido.nome || '').trim() || null
     };
   }
 
@@ -218,9 +248,24 @@
       if (sobra.status !== 'ativa') sobrasFinais.push(sobra);
     });
 
+    var apelidos = [];
+    if (Array.isArray(dados.apelidos)) {
+      dados.apelidos.forEach(function (ap) {
+        var normalizado = normalizarApelido(ap);
+        if (normalizado) {
+          var prod = normalizado.produtoId ? porId[normalizado.produtoId] : null;
+          if (prod) {
+            normalizado.produtoNome = prod.nome;
+          }
+          apelidos.push(normalizado);
+        }
+      });
+    }
+
     estado.produtos = produtos;
     estado.compras = compras;
     estado.sobras = sobrasFinais;
+    estado.apelidos = apelidos;
     return estado;
   }
 
@@ -455,6 +500,109 @@
     return true;
   }
 
+  function listarApelidos() {
+    return carregar().apelidos.slice();
+  }
+
+  function obterApelido(textoCupom) {
+    var chave = utils.normalizar(textoCupom);
+    if (!chave) return null;
+    return carregar().apelidos.filter(function (ap) {
+      return ap.chaveCupom === chave;
+    })[0] || null;
+  }
+
+  function salvarApelido(textoCupom, produtoId, produtoNome) {
+    var estado = carregar();
+    var chave = utils.normalizar(textoCupom);
+    if (!chave || !produtoId) return null;
+
+    var apelido = estado.apelidos.filter(function (ap) {
+      return ap.chaveCupom === chave;
+    })[0];
+
+    if (apelido) {
+      apelido.produtoId = String(produtoId);
+      apelido.produtoNome = String(produtoNome || apelido.produtoNome || '');
+      apelido.textoCupom = String(textoCupom).trim();
+    } else {
+      apelido = {
+        id: utils.uid('apelido'),
+        textoCupom: String(textoCupom).trim(),
+        chaveCupom: chave,
+        produtoId: String(produtoId),
+        produtoNome: String(produtoNome || '')
+      };
+      estado.apelidos.push(apelido);
+    }
+
+    salvar(estado);
+    return apelido;
+  }
+
+  function removerApelido(id) {
+    var estado = carregar();
+    var antes = estado.apelidos.length;
+    estado.apelidos = estado.apelidos.filter(function (ap) {
+      return ap.id !== String(id);
+    });
+    if (estado.apelidos.length === antes) return false;
+    salvar(estado);
+    return true;
+  }
+
+  function sugerirVinculoProduto(textoCupom, nomeSugerido) {
+    var estado = carregar();
+    var chaveCupom = utils.normalizar(textoCupom);
+    var chaveSugerida = utils.normalizar(nomeSugerido);
+
+    if (chaveCupom) {
+      var ap = estado.apelidos.filter(function (a) { return a.chaveCupom === chaveCupom; })[0];
+      if (ap && ap.produtoId) {
+        var prodAp = estado.produtos.filter(function (p) { return p.id === ap.produtoId; })[0];
+        if (prodAp) {
+          return { produto: prodAp, origem: 'apelido', confianca: 'alta' };
+        }
+      }
+    }
+
+    var matchExato = estado.produtos.filter(function (p) {
+      return p.chave === chaveCupom || (chaveSugerida && p.chave === chaveSugerida);
+    })[0];
+    if (matchExato) {
+      return { produto: matchExato, origem: 'exato', confianca: 'alta' };
+    }
+
+    var termos = (chaveSugerida + ' ' + chaveCupom).split(/[^a-z0-9]+/i).filter(function (t) {
+      return t.length >= 3 && !/^\d+$/.test(t) && !/^(kg|pct|und|un|cx|g|ml|litro|tipo|tp)$/.test(t);
+    });
+
+    var melhor = null;
+    var maxScore = 0;
+
+    estado.produtos.forEach(function (prod) {
+      var termosProd = prod.chave.split(/[^a-z0-9]+/i).filter(Boolean);
+      var score = 0;
+      termos.forEach(function (t) {
+        termosProd.forEach(function (tp) {
+          if (tp === t) score += 3;
+          else if (tp.indexOf(t) === 0 || t.indexOf(tp) === 0) score += 1;
+        });
+      });
+
+      if (score > maxScore) {
+        maxScore = score;
+        melhor = prod;
+      }
+    });
+
+    if (melhor && maxScore >= 3) {
+      return { produto: melhor, origem: 'similaridade', confianca: maxScore >= 6 ? 'alta' : 'media' };
+    }
+
+    return { produto: null, origem: 'novo', confianca: 'nenhuma' };
+  }
+
   function exportar() {
     return JSON.stringify(carregar(), null, 2);
   }
@@ -468,20 +616,21 @@
     }
 
     if (!dados || typeof dados !== 'object' ||
-        (!Array.isArray(dados.compras) && !Array.isArray(dados.sobras))) {
+        (!Array.isArray(dados.compras) && !Array.isArray(dados.sobras) && !Array.isArray(dados.apelidos))) {
       throw new Error('Formato de backup inválido. Esperado um objeto com a lista "compras".');
     }
 
     var estado = sanear(dados);
-    if (!estado.compras.length && !estado.sobras.length) {
-      throw new Error('O backup não contém nenhuma compra ou sobra válida.');
+    if (!estado.compras.length && !estado.sobras.length && !estado.apelidos.length) {
+      throw new Error('O backup não contém nenhuma compra, sobra ou apelido válido.');
     }
 
     salvar(estado);
     return {
       compras: estado.compras.length,
       produtos: estado.produtos.length,
-      sobras: estado.sobras.length
+      sobras: estado.sobras.length,
+      apelidos: estado.apelidos.length
     };
   }
 
@@ -511,6 +660,7 @@
       sobrasAtivas: estado.sobras.filter(function (sobra) {
         return sobra.status === 'ativa';
       }).length,
+      apelidos: (estado.apelidos || []).length,
       meses: Object.keys(meses).length
     };
   }
@@ -530,6 +680,11 @@
     registrarSobra: registrarSobra,
     atualizarSobra: atualizarSobra,
     excluirSobra: excluirSobra,
+    listarApelidos: listarApelidos,
+    obterApelido: obterApelido,
+    salvarApelido: salvarApelido,
+    removerApelido: removerApelido,
+    sugerirVinculoProduto: sugerirVinculoProduto,
     exportar: exportar,
     importar: importar,
     apagarTudo: apagarTudo,

@@ -164,8 +164,23 @@
       };
     }
 
+    var menorPrecoPorChave = {};
     var doMes = comprasDoMes(compras, referencia.mes);
     var porChave = {};
+
+    // Coleta menor preço em todo o histórico
+    (compras || []).forEach(function (compra) {
+      (compra.itens || []).forEach(function (item) {
+        var chave = utils.normalizar(item.nome);
+        if (!chave) return;
+        var valor = Number(item.valorUnitario) || 0;
+        if (valor > 0) {
+          if (menorPrecoPorChave[chave] == null || valor < menorPrecoPorChave[chave]) {
+            menorPrecoPorChave[chave] = valor;
+          }
+        }
+      });
+    });
 
     doMes.forEach(function (compra) {
       (compra.itens || []).forEach(function (item) {
@@ -176,13 +191,30 @@
           porChave[chave] = {
             chave: chave,
             nome: item.nome,
+            unidade: item.unidade || 'un',
             quantidade: 0,
             valorUnitario: 0,
             ultimaCompraData: null
           };
         }
 
-        porChave[chave].quantidade += Number(item.quantidade) || 0;
+        var qtd = Number(item.quantidade) || 0;
+        var unidItem = item.unidade || 'un';
+
+        // Conversão coerente de unidades compatíveis
+        if (porChave[chave].unidade === 'kg' && unidItem === 'g') {
+          qtd = qtd / 1000;
+        } else if (porChave[chave].unidade === 'g' && unidItem === 'kg') {
+          porChave[chave].unidade = 'kg';
+          porChave[chave].quantidade = porChave[chave].quantidade / 1000;
+        } else if (porChave[chave].unidade === 'l' && unidItem === 'ml') {
+          qtd = qtd / 1000;
+        } else if (porChave[chave].unidade === 'ml' && unidItem === 'l') {
+          porChave[chave].unidade = 'l';
+          porChave[chave].quantidade = porChave[chave].quantidade / 1000;
+        }
+
+        porChave[chave].quantidade += qtd;
       });
     });
 
@@ -199,6 +231,7 @@
         porChave[chave].valorUnitario = Number(item.valorUnitario) || 0;
         porChave[chave].ultimaCompraData = compra.data;
         porChave[chave].nome = item.nome;
+        if (item.unidade) porChave[chave].unidade = item.unidade;
       });
     });
 
@@ -210,14 +243,19 @@
       var sobra = utils.arredondar(sobrasPorChave[chave] || 0, 3);
       var quantidade = utils.arredondar(Math.max(0, quantidadeComprada - sobra), 3);
       var valorUnitario = utils.arredondar(item.valorUnitario, 2);
+      var menorPreco = menorPrecoPorChave[chave] != null
+        ? utils.arredondar(menorPrecoPorChave[chave], 2)
+        : valorUnitario;
 
       return {
         chave: chave,
         nome: item.nome,
+        unidade: item.unidade || 'un',
         quantidade: quantidade,
         quantidadeComprada: quantidadeComprada,
         sobra: sobra,
         valorUnitario: valorUnitario,
+        menorPreco: menorPreco,
         ultimaCompraData: item.ultimaCompraData,
         subtotal: utils.arredondar(quantidade * valorUnitario, 2)
       };

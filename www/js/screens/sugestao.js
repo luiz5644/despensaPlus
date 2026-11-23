@@ -93,6 +93,19 @@
       '<strong id="total-estimado">' + utils.formatarMoeda(0) + '</strong>' +
     '</div>';
 
+    var painelEcon = D.economia ? D.economia.calcularPainelEconomia(compras, sobras) : null;
+    if (painelEcon && painelEcon.totalPotencial > 0) {
+      html += '<div class="cartao cartao--destaque card-economia-sugestao">' +
+        '<div class="card-economia-sugestao__conteudo">' +
+          '<span class="badge-vinculo badge-vinculo--apelido">Estimativa de Economia</span>' +
+          '<p>Você pode economizar cerca de <strong>' + utils.formatarMoeda(painelEcon.totalPotencial) + '</strong> no próximo mês seguindo a lista sugerida.</p>' +
+        '</div>' +
+        '<button type="button" class="botao botao--secundario botao--bloco botao--mini" id="btn-ver-composicao-econ">' +
+          ui.icone('economia') + ' Ver composição da economia' +
+        '</button>' +
+      '</div>';
+    }
+
     html += '<div class="acoes-finais">' +
       '<button type="button" class="botao botao--primario botao--bloco botao--grande" id="btn-criar-compra">' +
         ui.icone('mais') + ' Criar compra com esta lista' +
@@ -110,9 +123,13 @@
     var totalEl = el.querySelector('#total-estimado');
 
     function textoConta(item) {
-      return 'Comprou ' + utils.formatarQuantidade(item.quantidadeComprada) +
+      var base = 'Comprou ' + utils.formatarQuantidade(item.quantidadeComprada) +
         ' | Sobrou ' + utils.formatarQuantidade(item.sobra) +
         ' | Sugerido ' + utils.formatarQuantidade(item.quantidade);
+      if (item.menorPreco != null) {
+        base += ' | Menor preço ' + utils.formatarMoeda(item.menorPreco);
+      }
+      return base;
     }
 
     function atualizarTotal() {
@@ -289,6 +306,13 @@
       };
       ctx.navegar('#/compra/nova');
     });
+
+    var btnVerComposicao = el.querySelector('#btn-ver-composicao-econ');
+    if (btnVerComposicao && painelEcon && D.economia) {
+      btnVerComposicao.addEventListener('click', function () {
+        D.economia.abrirModalDetalhes(ui, painelEcon);
+      });
+    }
 
     renderizarTudo();
   }
