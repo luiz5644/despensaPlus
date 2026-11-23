@@ -27,6 +27,10 @@
         '<span>Meses com dados</span>' +
         '<strong>' + estatisticas.meses + '</strong>' +
       '</div>' +
+      '<div class="info-linha">' +
+        '<span>Sobras ativas</span>' +
+        '<strong>' + estatisticas.sobrasAtivas + '</strong>' +
+      '</div>' +
     '</div>';
 
     html += '<div class="secao">' +
@@ -54,7 +58,7 @@
           '<img src="img/icon-64.png" alt="" width="44" height="44" class="topo__logo">' +
           '<div>' +
             '<strong>despensaPlus</strong>' +
-            '<span>Versão 1.0.0</span>' +
+            '<span>Versão 1.0.1</span>' +
           '</div>' +
         '</div>' +
         '<p class="texto-ajuda">Controle de compras de supermercado e despensa. ' +
@@ -199,8 +203,13 @@
 
     try {
       var resultado = storage.importar(texto);
-      ui.toast('Backup importado: ' + resultado.compras + ' ' +
-        utils.plural(resultado.compras, 'compra', 'compras') + '.');
+      var mensagem = 'Backup importado: ' + resultado.compras + ' ' +
+        utils.plural(resultado.compras, 'compra', 'compras');
+      if (resultado.sobras) {
+        mensagem += ' e ' + resultado.sobras + ' ' +
+          utils.plural(resultado.sobras, 'sobra', 'sobras');
+      }
+      ui.toast(mensagem + '.');
       ctx.recarregar();
     } catch (erro) {
       ui.toast(erro.message || 'Não foi possível importar o backup.', 'erro');

@@ -14,6 +14,7 @@
     var mes = utils.mesAtual();
     var resumo = sugestao.resumoMes(compras, mes);
     var recentes = compras.slice(0, 5);
+    var sobrasAtivas = storage.listarSobras({ status: 'ativa' });
 
     var html = '<section class="tela tela--inicio">';
 
@@ -49,6 +50,18 @@
 
     html += '<a class="botao botao--primario botao--grande botao--bloco" href="#/compra/nova">' +
       ui.icone('mais') + ' Adicionar compra' +
+    '</a>';
+
+    var quantidadeSobras = sobrasAtivas.length;
+    html += '<a class="sobras-resumo" href="#/sobras">' +
+      '<span class="sobras-resumo__icone">' + ui.icone('sobras') + '</span>' +
+      '<span class="sobras-resumo__texto">' +
+        '<strong>' + (quantidadeSobras
+          ? quantidadeSobras + ' ' + utils.plural(quantidadeSobras, 'produto sobrando', 'produtos sobrando') + ' em casa'
+          : 'Nenhum produto sobrando em casa') + '</strong>' +
+        '<small>' + (quantidadeSobras ? 'Ver e editar sobras' : 'Registrar sobras do mês') + '</small>' +
+      '</span>' +
+      '<span class="sobras-resumo__seta">' + ui.icone('seta') + '</span>' +
     '</a>';
 
     html += '<div class="secao">' +

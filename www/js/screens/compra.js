@@ -116,6 +116,7 @@
               '<div class="autocomplete" id="autocomplete-produtos" hidden></div>' +
             '</div>' +
             '<span class="campo__ajuda" id="ajuda-produto"></span>' +
+            '<span class="campo__aviso" id="aviso-sobra" hidden></span>' +
           '</div>' +
           '<div class="campo-duplo">' +
             '<div class="campo">' +
@@ -138,6 +139,9 @@
             '<button type="button" class="botao botao--texto botao--bloco" id="btn-cancelar-item" hidden>Cancelar edição</button>' +
           '</div>' +
         '</div>' +
+
+        '<button type="submit" class="botao botao--primario botao--bloco botao--grande botao-salvar-inline" ' +
+          'id="btn-salvar-compra-inline">' + ui.icone('check') + ' Salvar compra</button>' +
       '</form>' +
 
       '<div class="barra-salvar">' +
@@ -173,9 +177,15 @@
     var totalCompraEl = el.querySelector('#total-compra');
     var autocomplete = el.querySelector('#autocomplete-produtos');
     var ajudaProduto = el.querySelector('#ajuda-produto');
+    var avisoSobra = el.querySelector('#aviso-sobra');
     var tituloItem = el.querySelector('#titulo-item');
     var btnSalvarItem = el.querySelector('#btn-salvar-item');
     var btnCancelarItem = el.querySelector('#btn-cancelar-item');
+
+    var sobrasPorChave = {};
+    storage.listarSobras({ status: 'ativa' }).forEach(function (sobra) {
+      sobrasPorChave[sobra.chave] = sobra;
+    });
 
     function produtos() {
       return storage.listarProdutos();
@@ -238,8 +248,13 @@
       var texto = nomeInput.value.trim();
       if (!texto) {
         ajudaProduto.textContent = '';
+        if (avisoSobra) {
+          avisoSobra.hidden = true;
+          avisoSobra.textContent = '';
+        }
         return;
       }
+
       var chave = utils.normalizar(texto);
       var existente = produtos().filter(function (produto) {
         return produto.chave === chave;
@@ -248,6 +263,18 @@
       ajudaProduto.textContent = existente
         ? 'Produto já cadastrado como "' + existente.nome + '".'
         : 'Novo produto — será cadastrado ao adicionar o item.';
+
+      var sobra = sobrasPorChave[chave];
+      if (avisoSobra) {
+        if (sobra) {
+          avisoSobra.hidden = false;
+          avisoSobra.textContent = 'Você ainda tem ' +
+            utils.formatarQuantidade(sobra.quantidade) + ' de ' + sobra.nome + ' em casa.';
+        } else {
+          avisoSobra.hidden = true;
+          avisoSobra.textContent = '';
+        }
+      }
     }
 
     function mostrarSugestoes() {
@@ -273,6 +300,10 @@
         '</button>';
       }).join('');
       autocomplete.hidden = false;
+
+      if (D.tecladoApp) {
+        D.tecladoApp.garantirVisivel(autocomplete);
+      }
     }
 
     function esconderSugestoes() {
@@ -288,6 +319,10 @@
       btnSalvarItem.textContent = 'Adicionar item';
       btnCancelarItem.hidden = true;
       ajudaProduto.textContent = '';
+      if (avisoSobra) {
+        avisoSobra.hidden = true;
+        avisoSobra.textContent = '';
+      }
       esconderSugestoes();
       atualizarTotalItem();
       renderizarItens();
@@ -507,7 +542,7 @@
       var tipoSelecionado = form.querySelector('input[name="tipo"]:checked');
 
       try {
-        storage.salvarCompra({
+        var salva = storage.salvarCompra({
           id: rascunho.id || undefined,
           data: inputData.value,
           tipo: tipoSelecionado ? tipoSelecionado.value : rascunho.tipo,
@@ -515,7 +550,12 @@
           criadoEm: rascunho.criadoEm
         });
 
-        ui.toast(editando ? 'Compra atualizada.' : 'Compra salva com sucesso.');
+        var mensagem = editando ? 'Compra atualizada.' : 'Compra salva com sucesso.';
+        if (salva.sobrasArquivadas) {
+          mensagem += ' ' + salva.sobrasArquivadas + ' ' +
+            utils.plural(salva.sobrasArquivadas, 'sobra arquivada', 'sobras arquivadas') + '.';
+        }
+        ui.toast(mensagem);
         ctx.navegar(editando
           ? '#/historico/' + utils.mesDeISO(inputData.value)
           : '#/inicio');

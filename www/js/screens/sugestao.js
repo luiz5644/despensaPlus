@@ -11,7 +11,8 @@
 
   function render(el, ctx) {
     var compras = storage.listarCompras();
-    var resultado = sugestao.calcularSugestao(compras, utils.hojeISO());
+    var sobras = storage.listarSobras({ status: 'ativa' });
+    var resultado = sugestao.calcularSugestao(compras, utils.hojeISO(), sobras);
 
     var html = '<section class="tela tela--sugestao">';
     html += ui.cabecalho('Sugestão', 'Lista para a próxima compra');
@@ -28,12 +29,14 @@
       return;
     }
 
-    var original = resultado.itens.map(function (item) {
+    function clonar(item) {
       return Object.assign({}, item);
-    });
-    var itens = resultado.itens.map(function (item) {
-      return Object.assign({}, item);
-    });
+    }
+
+    var originalSugeridos = resultado.itens.map(clonar);
+    var originalJaTem = resultado.jaTemEmCasa.map(clonar);
+    var sugeridos = originalSugeridos.map(clonar);
+    var jaTem = originalJaTem.map(clonar);
 
     html += '<div class="cartao cartao--base">' +
       '<div class="cartao--base__icone">' + ui.icone('sugestao') + '</div>' +
@@ -42,11 +45,17 @@
         '<strong>' + utils.capitalizar(utils.formatarMes(resultado.referencia)) + '</strong>' +
         '<span>' + (resultado.fallback
           ? 'O mês anterior não teve compras, então usamos o mês mais recente com dados.'
-          : 'Soma das compras mensais e avulsas do mês anterior.') + '</span>' +
+          : (sobras.length
+            ? 'Soma das compras do mês anterior, já descontando as sobras ativas.'
+            : 'Soma das compras mensais e avulsas do mês anterior.')) + '</span>' +
       '</div>' +
     '</div>';
 
-    if (!itens.length) {
+    html += '<a class="botao botao--secundario botao--bloco atalho-sobras" href="#/sobras">' +
+      ui.icone('sobras') + ' Registrar sobras do mês' +
+    '</a>';
+
+    if (!sugeridos.length && !jaTem.length) {
       html += ui.vazio({
         icone: 'sugestao',
         titulo: 'Nenhum item encontrado',
@@ -67,10 +76,19 @@
       '<div id="lista-sugestao" class="lista-sugestao"></div>' +
     '</div>';
 
+    html += '<div class="secao secao--ja-tem" id="secao-ja-tem"' + (jaTem.length ? '' : ' hidden') + '>' +
+      '<div class="secao__cabecalho">' +
+        '<h2>Já tem em casa</h2>' +
+        '<span class="contador" id="contador-ja-tem">' + jaTem.length + '</span>' +
+      '</div>' +
+      '<p class="texto-ajuda">A sobra cobre a quantidade comprada no mês passado, então estes itens não entram no total estimado. Se quiser, adicione manualmente à lista.</p>' +
+      '<div id="lista-ja-tem" class="lista-ja-tem"></div>' +
+    '</div>';
+
     html += '<div class="cartao total-estimado">' +
       '<div>' +
         '<span>Total estimado</span>' +
-        '<small>Quantidade × último valor unitário</small>' +
+        '<small>Quantidade sugerida × último valor unitário</small>' +
       '</div>' +
       '<strong id="total-estimado">' + utils.formatarMoeda(0) + '</strong>' +
     '</div>';
@@ -86,52 +104,94 @@
     el.innerHTML = html;
 
     var container = el.querySelector('#lista-sugestao');
+    var containerJaTem = el.querySelector('#lista-ja-tem');
+    var secaoJaTem = el.querySelector('#secao-ja-tem');
+    var contadorJaTem = el.querySelector('#contador-ja-tem');
     var totalEl = el.querySelector('#total-estimado');
 
-    function atualizarTotal() {
-      totalEl.textContent = utils.formatarMoeda(sugestao.totalSugestao(itens));
+    function textoConta(item) {
+      return 'Comprou ' + utils.formatarQuantidade(item.quantidadeComprada) +
+        ' | Sobrou ' + utils.formatarQuantidade(item.sobra) +
+        ' | Sugerido ' + utils.formatarQuantidade(item.quantidade);
     }
 
-    function renderizarLista() {
-      if (!itens.length) {
-        container.innerHTML = '<p class="lista-vazia">Todos os itens foram removidos. Use "Restaurar" para voltar à lista original.</p>';
-        atualizarTotal();
+    function atualizarTotal() {
+      totalEl.textContent = utils.formatarMoeda(sugestao.totalSugestao(sugeridos));
+    }
+
+    function atualizarContadorJaTem() {
+      if (contadorJaTem) contadorJaTem.textContent = jaTem.length;
+      if (secaoJaTem) secaoJaTem.hidden = !jaTem.length;
+    }
+
+    function renderizarSugeridos() {
+      if (!sugeridos.length) {
+        container.innerHTML = '<p class="lista-vazia">Nenhum item na lista sugerida. Veja "Já tem em casa" ou use "Restaurar".</p>';
+      } else {
+        container.innerHTML = sugeridos.map(function (item, indice) {
+          var subtotal = Number(item.quantidade) * Number(item.valorUnitario);
+          var nomeSeguro = utils.escapeHtml(item.nome);
+          var ultimaCompra = item.ultimaCompraData
+            ? 'Última compra em ' + utils.formatarData(item.ultimaCompraData)
+            : 'Sem compra anterior registrada';
+
+          return '<div class="sugestao-linha">' +
+            '<div class="sugestao-linha__topo">' +
+              '<div class="sugestao-linha__nome">' +
+                '<strong>' + nomeSeguro + '</strong>' +
+                '<small class="sugestao-linha__conta" data-conta="' + indice + '">' +
+                  textoConta(item) +
+                '</small>' +
+                '<small class="sugestao-linha__data">' + ultimaCompra + '</small>' +
+              '</div>' +
+              '<button type="button" class="botao-icone botao-icone--perigo" data-remover="' + indice +
+                '" aria-label="Remover ' + nomeSeguro + '">' + ui.icone('lixeira') + '</button>' +
+            '</div>' +
+            '<div class="sugestao-linha__campos">' +
+              '<label class="campo-qtd">' +
+                '<span>Quantidade</span>' +
+                '<input type="text" inputmode="decimal" value="' + utils.formatarQuantidade(item.quantidade) +
+                  '" data-qtd="' + indice + '" aria-label="Quantidade de ' + nomeSeguro + '">' +
+              '</label>' +
+              '<span class="sugestao-linha__preco">' +
+                utils.formatarMoeda(item.valorUnitario) + '<small>/un.</small>' +
+              '</span>' +
+              '<strong class="sugestao-linha__subtotal" data-subtotal="' + indice + '">' +
+                utils.formatarMoeda(subtotal) +
+              '</strong>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+      atualizarTotal();
+    }
+
+    function renderizarJaTem() {
+      if (!jaTem.length) {
+        containerJaTem.innerHTML = '';
+        atualizarContadorJaTem();
         return;
       }
 
-      container.innerHTML = itens.map(function (item, indice) {
-        var subtotal = Number(item.quantidade) * Number(item.valorUnitario);
+      containerJaTem.innerHTML = jaTem.map(function (item, indice) {
         var nomeSeguro = utils.escapeHtml(item.nome);
-        var ultimaCompra = item.ultimaCompraData
-          ? 'Última compra em ' + utils.formatarData(item.ultimaCompraData)
-          : 'Sem compra anterior registrada';
-
-        return '<div class="sugestao-linha">' +
-          '<div class="sugestao-linha__topo">' +
-            '<div class="sugestao-linha__nome">' +
-              '<strong>' + nomeSeguro + '</strong>' +
-              '<small>' + ultimaCompra + '</small>' +
-            '</div>' +
-            '<button type="button" class="botao-icone botao-icone--perigo" data-remover="' + indice +
-              '" aria-label="Remover ' + nomeSeguro + '">' + ui.icone('lixeira') + '</button>' +
+        return '<div class="ja-tem-linha">' +
+          '<div class="ja-tem-linha__info">' +
+            '<strong>' + nomeSeguro + '</strong>' +
+            '<small>' + textoConta(item) + '</small>' +
           '</div>' +
-          '<div class="sugestao-linha__campos">' +
-            '<label class="campo-qtd">' +
-              '<span>Quantidade</span>' +
-              '<input type="text" inputmode="decimal" value="' + utils.formatarQuantidade(item.quantidade) +
-                '" data-qtd="' + indice + '" aria-label="Quantidade de ' + nomeSeguro + '">' +
-            '</label>' +
-            '<span class="sugestao-linha__preco">' +
-              utils.formatarMoeda(item.valorUnitario) + '<small>/un.</small>' +
-            '</span>' +
-            '<strong class="sugestao-linha__subtotal" data-subtotal="' + indice + '">' +
-              utils.formatarMoeda(subtotal) +
-            '</strong>' +
-          '</div>' +
+          '<button type="button" class="botao botao--secundario botao--mini" data-adicionar="' + indice + '">' +
+            ui.icone('mais') + ' Adicionar' +
+          '</button>' +
         '</div>';
       }).join('');
 
-      atualizarTotal();
+      atualizarContadorJaTem();
+    }
+
+    function renderizarTudo() {
+      renderizarSugeridos();
+      renderizarJaTem();
     }
 
     container.addEventListener('input', function (evento) {
@@ -139,14 +199,18 @@
       if (!input) return;
 
       var indice = Number(input.getAttribute('data-qtd'));
-      if (!itens[indice]) return;
+      if (!sugeridos[indice]) return;
 
       var quantidade = utils.parseNumero(input.value);
-      itens[indice].quantidade = Number.isFinite(quantidade) && quantidade > 0 ? quantidade : 0;
+      sugeridos[indice].quantidade = Number.isFinite(quantidade) && quantidade > 0 ? quantidade : 0;
 
-      var subtotal = itens[indice].quantidade * Number(itens[indice].valorUnitario);
+      var subtotal = sugeridos[indice].quantidade * Number(sugeridos[indice].valorUnitario);
       var subtotalEl = container.querySelector('[data-subtotal="' + indice + '"]');
       if (subtotalEl) subtotalEl.textContent = utils.formatarMoeda(subtotal);
+
+      var contaEl = container.querySelector('[data-conta="' + indice + '"]');
+      if (contaEl) contaEl.textContent = textoConta(sugeridos[indice]);
+
       atualizarTotal();
     });
 
@@ -154,31 +218,55 @@
       var input = evento.target.closest('[data-qtd]');
       if (!input) return;
       var indice = Number(input.getAttribute('data-qtd'));
-      if (!itens[indice]) return;
-      input.value = utils.formatarQuantidade(itens[indice].quantidade);
+      if (!sugeridos[indice]) return;
+      input.value = utils.formatarQuantidade(sugeridos[indice].quantidade);
     });
 
     container.addEventListener('click', function (evento) {
       var botao = evento.target.closest('[data-remover]');
       if (!botao) return;
+
       var indice = Number(botao.getAttribute('data-remover'));
-      if (!itens[indice]) return;
-      var nome = itens[indice].nome;
-      itens.splice(indice, 1);
-      renderizarLista();
-      ui.toast(nome + ' removido da sugestão.');
+      if (!sugeridos[indice]) return;
+
+      var item = sugeridos.splice(indice, 1)[0];
+      var eraManual = Boolean(item.manual);
+      if (eraManual) {
+        item.quantidade = 0;
+        item.manual = false;
+        jaTem.push(item);
+      }
+
+      renderizarTudo();
+      ui.toast(item.nome + (eraManual ? ' voltou para "Já tem em casa".' : ' removido da sugestão.'));
+    });
+
+    containerJaTem.addEventListener('click', function (evento) {
+      var botao = evento.target.closest('[data-adicionar]');
+      if (!botao) return;
+
+      var indice = Number(botao.getAttribute('data-adicionar'));
+      if (!jaTem[indice]) return;
+
+      var item = jaTem.splice(indice, 1)[0];
+      item.quantidade = 1;
+      item.manual = true;
+      item.subtotal = utils.arredondar(item.valorUnitario, 2);
+      sugeridos.push(item);
+
+      renderizarTudo();
+      ui.toast(item.nome + ' adicionado à lista. Ajuste a quantidade.');
     });
 
     el.querySelector('#btn-restaurar').addEventListener('click', function () {
-      itens = original.map(function (item) {
-        return Object.assign({}, item);
-      });
-      renderizarLista();
+      sugeridos = originalSugeridos.map(clonar);
+      jaTem = originalJaTem.map(clonar);
+      renderizarTudo();
       ui.toast('Lista restaurada.');
     });
 
     el.querySelector('#btn-criar-compra').addEventListener('click', function () {
-      var selecionados = itens.filter(function (item) {
+      var selecionados = sugeridos.filter(function (item) {
         return Number(item.quantidade) > 0;
       }).map(function (item) {
         return {
@@ -202,7 +290,7 @@
       ctx.navegar('#/compra/nova');
     });
 
-    renderizarLista();
+    renderizarTudo();
   }
 
   D.telas = D.telas || {};

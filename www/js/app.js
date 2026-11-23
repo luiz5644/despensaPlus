@@ -7,6 +7,11 @@
   var app = document.getElementById('app');
   var nav = document.getElementById('nav');
 
+  if (D.teclado) {
+    D.tecladoApp = D.teclado.criar();
+    D.tecladoApp.iniciar();
+  }
+
   function rotaAtual() {
     var bruto = (window.location.hash || '#/inicio').replace(/^#\/?/, '');
     var partes = bruto.split('/').filter(Boolean).map(function (parte) {

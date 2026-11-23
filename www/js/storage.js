@@ -8,10 +8,10 @@
   var D = root.Despensa;
   var utils = D.utils;
   var CHAVE = 'despensaPlus:dados:v1';
-  var VERSAO = 1;
+  var VERSAO = 2;
 
   function estadoVazio() {
-    return { versao: VERSAO, produtos: [], compras: [] };
+    return { versao: VERSAO, produtos: [], compras: [], sobras: [] };
   }
 
   function normalizarProduto(produto) {
@@ -69,6 +69,33 @@
       tipo: compra.tipo === 'avulsa' ? 'avulsa' : 'mensal',
       itens: itens,
       criadoEm: compra.criadoEm || new Date().toISOString()
+    };
+  }
+
+  function normalizarSobra(sobra) {
+    if (!sobra || typeof sobra !== 'object') return null;
+
+    var nome = String(sobra.nome != null ? sobra.nome : (sobra.produto || '')).trim();
+    if (!nome) return null;
+
+    var quantidade = utils.parseNumero(sobra.quantidade);
+    if (!Number.isFinite(quantidade) || quantidade <= 0) return null;
+
+    var data = utils.dataValidaISO(sobra.data) ? sobra.data : utils.hojeISO();
+    var status = sobra.status === 'arquivada' ? 'arquivada' : 'ativa';
+    var mesReferencia = /^\d{4}-\d{2}$/.test(String(sobra.mesReferencia || ''))
+      ? String(sobra.mesReferencia)
+      : (status === 'arquivada' ? utils.mesDeISO(data) : null);
+
+    return {
+      id: String(sobra.id || utils.uid('sobra')),
+      produtoId: sobra.produtoId ? String(sobra.produtoId) : null,
+      nome: nome,
+      chave: utils.normalizar(nome),
+      quantidade: utils.arredondar(quantidade, 3),
+      data: data,
+      status: status,
+      mesReferencia: mesReferencia
     };
   }
 
@@ -142,8 +169,58 @@
       });
     });
 
+    var sobras = [];
+    if (Array.isArray(dados.sobras)) {
+      dados.sobras.forEach(function (sobra) {
+        var normalizada = normalizarSobra(sobra);
+        if (normalizada) sobras.push(normalizada);
+      });
+    }
+
+    // Garante que toda sobra aponte para um produto existente.
+    var ativasPorProduto = {};
+    sobras.forEach(function (sobra) {
+      var produto = sobra.produtoId ? porId[sobra.produtoId] : null;
+      if (!produto) {
+        produto = porChave[utils.normalizar(sobra.nome)] || null;
+      }
+      if (!produto) {
+        produto = {
+          id: utils.uid('prod'),
+          nome: sobra.nome,
+          chave: utils.normalizar(sobra.nome)
+        };
+        produtos.push(produto);
+        porChave[produto.chave] = produto;
+        porId[produto.id] = produto;
+      }
+
+      sobra.produtoId = produto.id;
+      sobra.nome = produto.nome;
+      sobra.chave = produto.chave;
+
+      // Duplicatas ativas do mesmo produto são somadas em um único registro.
+      if (sobra.status === 'ativa') {
+        var existente = ativasPorProduto[produto.id];
+        if (existente) {
+          existente.quantidade = utils.arredondar(existente.quantidade + sobra.quantidade, 3);
+          if (sobra.data < existente.data) existente.data = sobra.data;
+        } else {
+          ativasPorProduto[produto.id] = sobra;
+        }
+      }
+    });
+
+    var sobrasFinais = Object.keys(ativasPorProduto).map(function (id) {
+      return ativasPorProduto[id];
+    });
+    sobras.forEach(function (sobra) {
+      if (sobra.status !== 'ativa') sobrasFinais.push(sobra);
+    });
+
     estado.produtos = produtos;
     estado.compras = compras;
+    estado.sobras = sobrasFinais;
     return estado;
   }
 
@@ -203,7 +280,22 @@
       if (produto) item.produtoId = produto.id;
     });
 
+    // Uma nova compra mensal encerra o ciclo das sobras ativas. Elas ficam
+    // arquivadas no mês da compra para não serem descontadas outra vez.
+    var sobrasArquivadas = 0;
+    if (indice < 0 && normalizada.tipo === 'mensal') {
+      var mesReferencia = utils.mesDeISO(normalizada.data);
+      estado.sobras.forEach(function (sobra) {
+        if (sobra.status === 'ativa') {
+          sobra.status = 'arquivada';
+          sobra.mesReferencia = mesReferencia;
+          sobrasArquivadas += 1;
+        }
+      });
+    }
+
     salvar(estado);
+    normalizada.sobrasArquivadas = sobrasArquivadas;
     return normalizada;
   }
 
@@ -231,6 +323,138 @@
     return produto;
   }
 
+  function listarSobras(opcoes) {
+    var config = opcoes || {};
+    var sobras = carregar().sobras.slice();
+
+    if (config.status) {
+      sobras = sobras.filter(function (sobra) {
+        return sobra.status === config.status;
+      });
+    }
+
+    if (config.mes) {
+      sobras = sobras.filter(function (sobra) {
+        return sobra.mesReferencia === config.mes;
+      });
+    }
+
+    return sobras.sort(function (a, b) {
+      if (a.status !== b.status) return a.status === 'ativa' ? -1 : 1;
+      if (a.status === 'arquivada') {
+        if (a.mesReferencia !== b.mesReferencia) {
+          return String(b.mesReferencia || '').localeCompare(String(a.mesReferencia || ''));
+        }
+        return String(b.data || '').localeCompare(String(a.data || ''));
+      }
+      return a.nome.localeCompare(b.nome, 'pt-BR');
+    });
+  }
+
+  function obterSobra(id) {
+    return carregar().sobras.filter(function (sobra) {
+      return sobra.id === String(id);
+    })[0] || null;
+  }
+
+  function sobraAtivaPorNome(nome) {
+    var chave = utils.normalizar(nome);
+    if (!chave) return null;
+    return carregar().sobras.filter(function (sobra) {
+      return sobra.status === 'ativa' && sobra.chave === chave;
+    })[0] || null;
+  }
+
+  function registrarSobra(dados) {
+    var estado = carregar();
+    var nome = String(dados && dados.nome != null ? dados.nome : '').trim();
+    if (!nome) throw new Error('Informe o nome do produto.');
+
+    var quantidade = utils.parseNumero(dados.quantidade);
+    if (!Number.isFinite(quantidade) || quantidade <= 0) {
+      throw new Error('Informe uma quantidade maior que zero.');
+    }
+
+    var data = utils.dataValidaISO(dados.data) ? dados.data : utils.hojeISO();
+    var produto = garantirProdutoNoEstado(estado, nome);
+    var existente = estado.sobras.filter(function (sobra) {
+      return sobra.status === 'ativa' &&
+        (sobra.produtoId === produto.id || sobra.chave === produto.chave);
+    })[0];
+
+    var anterior = 0;
+    var sobra;
+    var somou = false;
+
+    if (existente) {
+      anterior = existente.quantidade;
+      existente.quantidade = utils.arredondar(anterior + quantidade, 3);
+      existente.data = data;
+      existente.nome = produto.nome;
+      existente.chave = produto.chave;
+      existente.produtoId = produto.id;
+      sobra = existente;
+      somou = true;
+    } else {
+      sobra = {
+        id: utils.uid('sobra'),
+        produtoId: produto.id,
+        nome: produto.nome,
+        chave: produto.chave,
+        quantidade: utils.arredondar(quantidade, 3),
+        data: data,
+        status: 'ativa',
+        mesReferencia: null
+      };
+      estado.sobras.push(sobra);
+    }
+
+    salvar(estado);
+    return {
+      sobra: sobra,
+      somou: somou,
+      quantidadeAnterior: anterior,
+      quantidadeAdicionada: utils.arredondar(quantidade, 3)
+    };
+  }
+
+  function atualizarSobra(id, quantidade) {
+    var estado = carregar();
+    var sobra = estado.sobras.filter(function (registro) {
+      return registro.id === String(id);
+    })[0];
+
+    if (!sobra) throw new Error('Sobra não encontrada.');
+    if (sobra.status !== 'ativa') throw new Error('Só é possível editar sobras ativas.');
+
+    var valor = utils.parseNumero(quantidade);
+    if (!Number.isFinite(valor) || valor <= 0) {
+      throw new Error('Informe uma quantidade maior que zero.');
+    }
+
+    sobra.quantidade = utils.arredondar(valor, 3);
+    salvar(estado);
+    return sobra;
+  }
+
+  function excluirSobra(id) {
+    var estado = carregar();
+    var sobra = estado.sobras.filter(function (registro) {
+      return registro.id === String(id);
+    })[0];
+
+    if (!sobra) return false;
+    if (sobra.status !== 'ativa') {
+      throw new Error('Só é possível excluir sobras ativas.');
+    }
+
+    estado.sobras = estado.sobras.filter(function (registro) {
+      return registro.id !== sobra.id;
+    });
+    salvar(estado);
+    return true;
+  }
+
   function exportar() {
     return JSON.stringify(carregar(), null, 2);
   }
@@ -243,19 +467,21 @@
       throw new Error('O conteúdo não é um JSON válido.');
     }
 
-    if (!dados || typeof dados !== 'object' || !Array.isArray(dados.compras)) {
+    if (!dados || typeof dados !== 'object' ||
+        (!Array.isArray(dados.compras) && !Array.isArray(dados.sobras))) {
       throw new Error('Formato de backup inválido. Esperado um objeto com a lista "compras".');
     }
 
     var estado = sanear(dados);
-    if (!estado.compras.length) {
-      throw new Error('O backup não contém nenhuma compra válida.');
+    if (!estado.compras.length && !estado.sobras.length) {
+      throw new Error('O backup não contém nenhuma compra ou sobra válida.');
     }
 
     salvar(estado);
     return {
       compras: estado.compras.length,
-      produtos: estado.produtos.length
+      produtos: estado.produtos.length,
+      sobras: estado.sobras.length
     };
   }
 
@@ -273,9 +499,18 @@
     estado.compras.forEach(function (compra) {
       meses[utils.mesDeISO(compra.data)] = true;
     });
+    estado.sobras.forEach(function (sobra) {
+      if (sobra.status === 'arquivada' && sobra.mesReferencia) {
+        meses[sobra.mesReferencia] = true;
+      }
+    });
     return {
       compras: estado.compras.length,
       produtos: estado.produtos.length,
+      sobras: estado.sobras.length,
+      sobrasAtivas: estado.sobras.filter(function (sobra) {
+        return sobra.status === 'ativa';
+      }).length,
       meses: Object.keys(meses).length
     };
   }
@@ -289,6 +524,12 @@
     excluirCompra: excluirCompra,
     listarProdutos: listarProdutos,
     garantirProduto: garantirProduto,
+    listarSobras: listarSobras,
+    obterSobra: obterSobra,
+    sobraAtivaPorNome: sobraAtivaPorNome,
+    registrarSobra: registrarSobra,
+    atualizarSobra: atualizarSobra,
+    excluirSobra: excluirSobra,
     exportar: exportar,
     importar: importar,
     apagarTudo: apagarTudo,

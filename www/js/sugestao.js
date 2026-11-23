@@ -81,16 +81,45 @@
     };
   }
 
-  function mesesComDados(compras) {
+  function mesesComDados(compras, sobras) {
     var mapa = {};
     (compras || []).forEach(function (compra) {
       if (utils.dataValidaISO(compra.data)) {
         mapa[utils.mesDeISO(compra.data)] = true;
       }
     });
+    (sobras || []).forEach(function (sobra) {
+      if (sobra && sobra.status === 'arquivada' &&
+          /^\d{4}-\d{2}$/.test(String(sobra.mesReferencia || ''))) {
+        mapa[sobra.mesReferencia] = true;
+      }
+    });
     return Object.keys(mapa).sort(function (a, b) {
       return b.localeCompare(a);
     });
+  }
+
+  function sobrasDoMes(sobras, anoMes) {
+    return (sobras || []).filter(function (sobra) {
+      return sobra && sobra.status === 'arquivada' && sobra.mesReferencia === anoMes;
+    });
+  }
+
+  /**
+   * Soma as sobras ativas por produto (chave normalizada).
+   * Retorna um mapa chave -> quantidade.
+   */
+  function sobrasAtivasPorChave(sobras) {
+    var mapa = {};
+    (sobras || []).forEach(function (sobra) {
+      if (!sobra || sobra.status !== 'ativa') return;
+      var chave = sobra.chave || utils.normalizar(sobra.nome);
+      if (!chave) return;
+      var quantidade = Number(sobra.quantidade) || 0;
+      if (quantidade <= 0) return;
+      mapa[chave] = (mapa[chave] || 0) + quantidade;
+    });
+    return mapa;
   }
 
   /**
@@ -115,10 +144,14 @@
   }
 
   /**
-   * Para cada produto, soma as quantidades do mês-base (mensal + avulsas)
-   * e usa o valor unitário da última compra registrada do produto.
+   * Para cada produto, soma as quantidades do mês-base (mensal + avulsas),
+   * desconta as sobras ativas e usa o valor unitário da última compra.
+   *
+   * Sugestão = max(0, quantidade comprada no mês-base - sobra ativa).
+   * Itens que a sobra cobre totalmente vão para "Já tem em casa" e não
+   * entram no total estimado.
    */
-  function calcularSugestao(compras, dataReferencia) {
+  function calcularSugestao(compras, dataReferencia, sobras) {
     var referencia = referenciaSugestao(compras, dataReferencia);
     if (!referencia.mes) {
       return {
@@ -126,6 +159,7 @@
         baseMesAnterior: false,
         fallback: false,
         itens: [],
+        jaTemEmCasa: [],
         total: 0
       };
     }
@@ -168,20 +202,36 @@
       });
     });
 
-    var itens = Object.keys(porChave).map(function (chave) {
+    var sobrasPorChave = sobrasAtivasPorChave(sobras);
+
+    var todos = Object.keys(porChave).map(function (chave) {
       var item = porChave[chave];
+      var quantidadeComprada = utils.arredondar(item.quantidade, 3);
+      var sobra = utils.arredondar(sobrasPorChave[chave] || 0, 3);
+      var quantidade = utils.arredondar(Math.max(0, quantidadeComprada - sobra), 3);
+      var valorUnitario = utils.arredondar(item.valorUnitario, 2);
+
       return {
         chave: chave,
         nome: item.nome,
-        quantidade: utils.arredondar(item.quantidade, 3),
-        valorUnitario: utils.arredondar(item.valorUnitario, 2),
+        quantidade: quantidade,
+        quantidadeComprada: quantidadeComprada,
+        sobra: sobra,
+        valorUnitario: valorUnitario,
         ultimaCompraData: item.ultimaCompraData,
-        subtotal: utils.arredondar(item.quantidade * item.valorUnitario, 2)
+        subtotal: utils.arredondar(quantidade * valorUnitario, 2)
       };
     }).filter(function (item) {
-      return item.quantidade > 0;
+      return item.quantidadeComprada > 0;
     }).sort(function (a, b) {
       return a.nome.localeCompare(b.nome, 'pt-BR');
+    });
+
+    var itens = todos.filter(function (item) {
+      return item.quantidade > 0;
+    });
+    var jaTemEmCasa = todos.filter(function (item) {
+      return item.quantidade <= 0;
     });
 
     var total = itens.reduce(function (soma, item) {
@@ -193,6 +243,7 @@
       baseMesAnterior: referencia.baseMesAnterior,
       fallback: referencia.fallback,
       itens: itens,
+      jaTemEmCasa: jaTemEmCasa,
       total: utils.arredondar(total, 2)
     };
   }
@@ -213,6 +264,8 @@
     resumoMes: resumoMes,
     compararMes: compararMes,
     mesesComDados: mesesComDados,
+    sobrasDoMes: sobrasDoMes,
+    sobrasAtivasPorChave: sobrasAtivasPorChave,
     referenciaSugestao: referenciaSugestao,
     calcularSugestao: calcularSugestao,
     totalSugestao: totalSugestao

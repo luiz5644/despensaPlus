@@ -1749,6 +1749,330 @@ a {
 }
 
 /* --------------------------------------------------------------------------
+   Teclado virtual
+   -------------------------------------------------------------------------- */
+
+.nav,
+.barra-salvar {
+  transition: transform .18s ease, opacity .18s ease, visibility .18s ease;
+}
+
+.app,
+.tela--compra {
+  transition: padding-bottom .18s ease;
+}
+
+body.teclado-aberto .nav {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(100%);
+}
+
+body.teclado-aberto .barra-salvar {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 100%);
+}
+
+body.teclado-aberto .app {
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
+body.teclado-aberto .tela--compra {
+  padding-bottom: 0;
+}
+
+.botao-salvar-inline {
+  display: none;
+}
+
+body.teclado-aberto .botao-salvar-inline {
+  display: inline-flex;
+}
+
+.campo__aviso {
+  display: block;
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--amarelo-fundo);
+  color: var(--amarelo);
+  font-size: .76rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* --------------------------------------------------------------------------
+   Sobras do mês
+   -------------------------------------------------------------------------- */
+
+.sobras-resumo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 13px 14px;
+  background: var(--card);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  box-shadow: var(--sombra);
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.sobras-resumo:active {
+  transform: translateY(1px);
+}
+
+.sobras-resumo__icone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 13px;
+  background: var(--amarelo-fundo);
+  color: var(--amarelo);
+}
+
+.sobras-resumo__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sobras-resumo__texto strong {
+  font-size: .9rem;
+  line-height: 1.3;
+}
+
+.sobras-resumo__texto small {
+  color: var(--texto-suave);
+  font-size: .75rem;
+}
+
+.sobras-resumo__seta {
+  display: flex;
+  color: var(--texto-suave);
+}
+
+.atalho-sobras {
+  margin: 12px 0 22px;
+}
+
+.secao--ja-tem .secao__cabecalho h2 {
+  color: var(--verde-800);
+}
+
+.lista-ja-tem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ja-tem-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  background: var(--verde-50);
+  border: 1px solid var(--verde-100);
+  border-radius: 13px;
+}
+
+.ja-tem-linha__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.ja-tem-linha__info strong {
+  display: block;
+  font-size: .9rem;
+}
+
+.ja-tem-linha__info small {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-suave);
+  font-size: .72rem;
+  line-height: 1.35;
+}
+
+.botao--mini {
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: .78rem;
+}
+
+.botao--mini .icone {
+  width: 16px;
+  height: 16px;
+}
+
+.sugestao-linha__conta {
+  display: block;
+  margin-top: 3px;
+  color: var(--verde-700);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.sugestao-linha__data {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-suave);
+  font-size: .7rem;
+}
+
+.tela--sobras {
+  padding-bottom: 8px;
+}
+
+.cartao--form-sobra {
+  margin-top: 14px;
+}
+
+.lista-sobras-ativas,
+.lista-sobras-arquivadas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sobra-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--card);
+  border: 1px solid var(--borda);
+  border-radius: 13px;
+}
+
+.sobra-linha--editando {
+  border-color: var(--verde-500);
+  box-shadow: 0 0 0 3px rgba(43, 147, 88, .1);
+}
+
+.sobra-linha__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sobra-linha__info strong {
+  display: block;
+  font-size: .9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sobra-linha__info small {
+  display: block;
+  margin-top: 2px;
+  color: var(--texto-suave);
+  font-size: .72rem;
+}
+
+.sobra-linha__acoes {
+  display: flex;
+  gap: 2px;
+}
+
+.sobra-linha__edicao {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sobra-linha__edicao input {
+  width: 78px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--verde-500);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sobra-mes {
+  margin-bottom: 12px;
+}
+
+.sobra-mes h3 {
+  margin: 0 0 6px;
+  color: var(--texto-suave);
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.sobra-mes ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sobra-arquivada {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: #f8faf9;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  font-size: .85rem;
+}
+
+.sobra-arquivada strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.sobra-arquivada-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+}
+
+.sobra-arquivada-linha__info {
+  min-width: 0;
+}
+
+.sobra-arquivada-linha__info strong {
+  display: block;
+  font-size: .88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sobra-arquivada-linha__info small {
+  display: block;
+  margin-top: 1px;
+  color: var(--texto-suave);
+  font-size: .7rem;
+}
+
+.sobra-arquivada-linha__qtd {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
    Responsivo e animações
    -------------------------------------------------------------------------- */
 
@@ -1771,6 +2095,10 @@ a {
     border: 1px solid var(--borda);
     border-bottom: 0;
     border-radius: 18px 18px 0 0;
+  }
+
+  body.teclado-aberto .nav {
+    transform: translate(-50%, 100%);
   }
 
   .barra-salvar {

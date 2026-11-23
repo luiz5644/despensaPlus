@@ -11,7 +11,8 @@
 
   function render(el) {
     var compras = storage.listarCompras();
-    var meses = sugestao.mesesComDados(compras);
+    var sobras = storage.listarSobras({ status: 'arquivada' });
+    var meses = sugestao.mesesComDados(compras, sobras);
 
     var html = '<section class="tela tela--historico">';
     html += ui.cabecalho('Histórico', 'Seus gastos mês a mês');
@@ -30,7 +31,7 @@
       meses.forEach(function (anoMes) {
         var resumo = sugestao.resumoMes(compras, anoMes);
         var comparacao = sugestao.compararMes(compras, anoMes);
-        html += cartaoMes(anoMes, resumo, comparacao);
+        html += cartaoMes(anoMes, resumo, comparacao, sugestao.sobrasDoMes(sobras, anoMes).length);
       });
 
       html += '</div>';
@@ -40,17 +41,21 @@
     el.innerHTML = html;
   }
 
-  function cartaoMes(anoMes, resumo, comparacao) {
+  function cartaoMes(anoMes, resumo, comparacao, sobrasArquivadas) {
     var percentualMensal = resumo.total > 0
       ? Math.round((resumo.totalMensal / resumo.total) * 100)
       : 0;
+    var quantidadeSobras = Number(sobrasArquivadas) || 0;
 
     var html = '<a class="mes-card" href="#/historico/' + anoMes + '">' +
       '<div class="mes-card__topo">' +
         '<div class="mes-card__titulo">' +
           '<h2>' + utils.capitalizar(utils.formatarMes(anoMes)) + '</h2>' +
           '<p>' + resumo.qtdCompras + ' ' + utils.plural(resumo.qtdCompras, 'compra', 'compras') +
-            ' · ' + resumo.qtdItens + ' ' + utils.plural(resumo.qtdItens, 'item', 'itens') + '</p>' +
+            ' · ' + resumo.qtdItens + ' ' + utils.plural(resumo.qtdItens, 'item', 'itens') +
+            (quantidadeSobras
+              ? ' · ' + quantidadeSobras + ' ' + utils.plural(quantidadeSobras, 'sobra', 'sobras')
+              : '') + '</p>' +
         '</div>' +
         '<strong class="mes-card__valor">' + utils.formatarMoeda(resumo.total) + '</strong>' +
       '</div>';
@@ -94,8 +99,10 @@
   function renderMes(el, ctx) {
     var anoMes = ctx.params[0] || '';
     var compras = storage.listarCompras();
+    var sobras = storage.listarSobras({ status: 'arquivada' });
     var valido = /^\d{4}-\d{2}$/.test(anoMes);
     var resumo = valido ? sugestao.resumoMes(compras, anoMes) : null;
+    var sobrasMes = valido ? sugestao.sobrasDoMes(sobras, anoMes) : [];
 
     var html = '<section class="tela tela--mes">';
     html += ui.cabecalho(
@@ -104,7 +111,7 @@
       '#/historico'
     );
 
-    if (!valido || !resumo || !resumo.qtdCompras) {
+    if (!valido || !resumo || (!resumo.qtdCompras && !sobrasMes.length)) {
       html += ui.vazio({
         icone: 'calendario',
         titulo: 'Nenhuma compra neste mês',
@@ -116,63 +123,92 @@
       return;
     }
 
-    var comparacao = sugestao.compararMes(compras, anoMes);
+    if (resumo.qtdCompras) {
+      var comparacao = sugestao.compararMes(compras, anoMes);
 
-    html += '<div class="cartao resumo-mes">' +
-      '<p class="resumo-mes__rotulo">Total gasto no mês</p>' +
-      '<p class="resumo-mes__valor">' + utils.formatarMoeda(resumo.total) + '</p>' +
-      '<div class="resumo-mes__grid">' +
-        '<div class="resumo-mes__item">' +
-          '<span>Mensal</span>' +
-          '<strong>' + utils.formatarMoeda(resumo.totalMensal) + '</strong>' +
+      html += '<div class="cartao resumo-mes">' +
+        '<p class="resumo-mes__rotulo">Total gasto no mês</p>' +
+        '<p class="resumo-mes__valor">' + utils.formatarMoeda(resumo.total) + '</p>' +
+        '<div class="resumo-mes__grid">' +
+          '<div class="resumo-mes__item">' +
+            '<span>Mensal</span>' +
+            '<strong>' + utils.formatarMoeda(resumo.totalMensal) + '</strong>' +
+          '</div>' +
+          '<div class="resumo-mes__item">' +
+            '<span>Avulsa</span>' +
+            '<strong>' + utils.formatarMoeda(resumo.totalAvulsa) + '</strong>' +
+          '</div>' +
+          '<div class="resumo-mes__item">' +
+            '<span>Itens</span>' +
+            '<strong>' + resumo.qtdItens + '</strong>' +
+          '</div>' +
         '</div>' +
-        '<div class="resumo-mes__item">' +
-          '<span>Avulsa</span>' +
-          '<strong>' + utils.formatarMoeda(resumo.totalAvulsa) + '</strong>' +
-        '</div>' +
-        '<div class="resumo-mes__item">' +
-          '<span>Itens</span>' +
-          '<strong>' + resumo.qtdItens + '</strong>' +
-        '</div>' +
-      '</div>' +
-    '</div>';
-
-    html += bannerComparacao(comparacao);
-
-    var mensais = resumo.compras.filter(function (compra) {
-      return compra.tipo !== 'avulsa';
-    });
-    var avulsas = resumo.compras.filter(function (compra) {
-      return compra.tipo === 'avulsa';
-    });
-
-    html += '<div class="secao">' +
-      '<div class="secao__cabecalho">' +
-        '<h2>Compras mensais</h2>' +
-        '<span class="contador">' + mensais.length + '</span>' +
       '</div>';
-    if (mensais.length) {
-      mensais.forEach(function (compra) {
-        html += cartaoCompraDetalhado(compra);
-      });
-    } else {
-      html += '<p class="texto-ajuda">Nenhuma compra mensal neste mês.</p>';
-    }
-    html += '</div>';
 
-    html += '<div class="secao">' +
-      '<div class="secao__cabecalho">' +
-        '<h2>Compras avulsas</h2>' +
-        '<span class="contador">' + avulsas.length + '</span>' +
-      '</div>';
-    if (avulsas.length) {
-      avulsas.forEach(function (compra) {
-        html += cartaoCompraDetalhado(compra);
+      html += bannerComparacao(comparacao);
+
+      var mensais = resumo.compras.filter(function (compra) {
+        return compra.tipo !== 'avulsa';
       });
+      var avulsas = resumo.compras.filter(function (compra) {
+        return compra.tipo === 'avulsa';
+      });
+
+      html += '<div class="secao">' +
+        '<div class="secao__cabecalho">' +
+          '<h2>Compras mensais</h2>' +
+          '<span class="contador">' + mensais.length + '</span>' +
+        '</div>';
+      if (mensais.length) {
+        mensais.forEach(function (compra) {
+          html += cartaoCompraDetalhado(compra);
+        });
+      } else {
+        html += '<p class="texto-ajuda">Nenhuma compra mensal neste mês.</p>';
+      }
+      html += '</div>';
+
+      html += '<div class="secao">' +
+        '<div class="secao__cabecalho">' +
+          '<h2>Compras avulsas</h2>' +
+          '<span class="contador">' + avulsas.length + '</span>' +
+        '</div>';
+      if (avulsas.length) {
+        avulsas.forEach(function (compra) {
+          html += cartaoCompraDetalhado(compra);
+        });
+      } else {
+        html += '<p class="texto-ajuda">Nenhuma compra avulsa neste mês.</p>';
+      }
+      html += '</div>';
     } else {
-      html += '<p class="texto-ajuda">Nenhuma compra avulsa neste mês.</p>';
+      html += '<div class="cartao cartao--info">' +
+        '<p class="texto-ajuda">Nenhuma compra registrada neste mês. As sobras abaixo foram arquivadas no ciclo da compra mensal.</p>' +
+      '</div>';
     }
-    html += '</div>';
+
+    if (sobrasMes.length) {
+      html += '<div class="secao">' +
+        '<div class="secao__cabecalho">' +
+          '<h2>Sobras daquele mês</h2>' +
+          '<span class="contador">' + sobrasMes.length + '</span>' +
+        '</div>' +
+        '<p class="texto-ajuda">Quantidades que sobraram em casa e foram arquivadas quando a compra mensal foi registrada.</p>' +
+        '<div class="lista-sobras-arquivadas">' +
+          sobrasMes.map(function (sobra) {
+            return '<div class="sobra-arquivada-linha">' +
+              '<div class="sobra-arquivada-linha__info">' +
+                '<strong>' + utils.escapeHtml(sobra.nome) + '</strong>' +
+                '<small>Registrada em ' + utils.formatarData(sobra.data) + '</small>' +
+              '</div>' +
+              '<strong class="sobra-arquivada-linha__qtd">' +
+                utils.formatarQuantidade(sobra.quantidade) +
+              '</strong>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+    }
 
     html += '</section>';
     el.innerHTML = html;

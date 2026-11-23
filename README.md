@@ -15,33 +15,48 @@ App mobile para controle de compras de supermercado e despensa, desenvolvido com
   - Separação clara entre gastos mensais e avulsos.
   - Comparação automática com o mês anterior (se gastou a mais ou a menos, e o valor da diferença).
   - Consulta aos itens de cada compra com opção de edição e exclusão.
+- **Sobras do mês**:
+  - Registre o que ainda tem em casa (produto + quantidade, sem preço) para não comprar de novo sem necessidade.
+  - A tela **Sobras** é aberta pelo card do Início ou pelo atalho da Sugestão; não ocupa um item extra na barra inferior.
+  - Sobras ativas podem ter a quantidade editada ou ser excluídas. Se o produto já tiver sobra ativa, a nova quantidade é **somada**, com aviso claro na tela.
+  - Ao salvar uma nova **compra mensal**, as sobras ativas são arquivadas no mês da compra e aparecem no Histórico em **“Sobras daquele mês”**.
 - **Sugestão para a próxima compra**:
-  - Calcula automaticamente a quantidade sugerida somando o que foi comprado no mês anterior (compra mensal + compras avulsas).
-  - Usa o valor unitário da última compra do item para estimar o valor total.
-  - A lista gerada é totalmente editável (permite ajustar quantidades ou remover produtos) e permite gerar uma nova compra em 1 clique.
+  - Calcula automaticamente a quantidade sugerida somando o que foi comprado no mês anterior (compra mensal + compras avulsas) e **descontando as sobras ativas**.
+  - Mostra a conta de cada item (`Comprou 10 | Sobrou 3 | Sugerido 7`) e separa em **“Já tem em casa”** os itens que a sobra cobre por completo, fora do total estimado.
+  - Usa o valor unitário da última compra do item para estimar o valor total apenas das quantidades sugeridas.
+  - A lista gerada é totalmente editável (permite ajustar quantidades, remover produtos ou adicionar manualmente um item de “Já tem em casa”) e permite gerar uma nova compra em 1 clique.
+- **Teclado no Android**:
+  - Ao abrir o teclado, a barra de navegação e a barra fixa de salvar são escondidas, liberando espaço para os campos.
+  - O campo focado é centralizado na tela e a lista de autocomplete permanece visível.
+  - Enquanto o teclado está aberto, um botão **“Salvar compra”** aparece dentro do formulário.
+  - Ao fechar o teclado, as barras voltam com uma transição curta, sem salto de layout.
 - **100% Offline e Seguro**:
   - Todos os dados ficam salvos localmente no aparelho (`localStorage`).
   - Não requer login nem conexão com a internet.
-  - Backup completo em arquivo JSON (exportação e importação).
+  - Backup completo em arquivo JSON (exportação e importação), incluindo as sobras. Backups antigos sem o campo `sobras` continuam compatíveis.
 
 ---
 
-## 2. Regra de Sugestão e Exemplo Validado
+## 2. Regra de Sugestão e Exemplos Validados
 
-Para cada produto, a quantidade sugerida para a compra do próximo mês é a **soma de todas as quantidades compradas no mês anterior** (compra mensal + avulsas daquele mês):
+Para cada produto, a quantidade sugerida para a compra do próximo mês é a **soma de todas as quantidades compradas no mês anterior** (compra mensal + avulsas daquele mês) **menos as sobras ativas**:
 
-$$\text{Qtd. Sugerida} = \sum \text{Qtd. Mensal} + \sum \text{Qtd. Avulsa}$$
+$$\text{Qtd. Sugerida} = \max\left(0,\ \sum \text{Qtd. Mensal} + \sum \text{Qtd. Avulsa} - \text{Sobra ativa}\right)$$
 
-### Exemplo prático:
-- No mês anterior:
-  - Compra mensal: **10 Arroz** e **5 Feijão**.
-  - Compra avulsa: **5 Feijão**.
-- Sugestão para o próximo mês:
-  - **10 Arroz**
-  - **10 Feijão** (5 da compra mensal + 5 da avulsa).
-- Preço de referência: o valor unitário da última compra realizada de cada item. Se o mês imediatamente anterior não tiver registros, o app utiliza o mês com compras mais recente.
+- Se o resultado for **maior que zero**, o item entra na lista sugerida e no total estimado.
+- Se o resultado for **zero ou negativo**, o item vai para **“Já tem em casa”**, não entra no total e pode ser adicionado manualmente à lista.
+- O preço de referência é o valor unitário da última compra de cada item. Se o mês imediatamente anterior não tiver registros, o app utiliza o mês com compras mais recente.
 
-Esse cálculo é coberto por testes unitários automatizados em `tests/sugestao.test.js`.
+### Exemplos práticos:
+1. **Sem sobras** — mês anterior: 10 Arroz e 5 Feijão (mensal) + 5 Feijão (avulsa).
+   - Sugestão: **10 Arroz** e **10 Feijão**.
+2. **Sobra de 3 Arroz** — mesma base do exemplo 1.
+   - Sugestão: **7 Arroz** (`10 − 3`) e **10 Feijão**.
+3. **Sobra de 10 Feijão** — mesma base do exemplo 1.
+   - Feijão vai para **“Já tem em casa”** (`10 − 10 = 0`), fica fora do total estimado, com opção de adicionar manualmente.
+4. **Ciclo mensal** — ao registrar a nova compra mensal, as sobras ativas são arquivadas. A sugestão seguinte usa o novo mês como base e **não desconta a sobra arquivada outra vez**.
+
+Esses cálculos e o ciclo de arquivamento são cobertos por testes unitários automatizados em `tests/sugestao.test.js` e `tests/sobras.test.js`.
 
 ---
 
@@ -61,15 +76,19 @@ Esse cálculo é coberto por testes unitários automatizados em `tests/sugestao.
 │       ├── storage.js          # Persistência local (CRUD e backup JSON)
 │       ├── sugestao.js         # Lógica de cálculo, resumo e sugestões
 │       ├── ui.js               # Componentes de interface (toasts, modais, cabeçalhos)
+│       ├── teclado.js          # Detecção do teclado virtual e ajuste das barras fixas
 │       ├── screens/            # Telas do app
-│       │   ├── inicio.js       # Resumo do mês atual e últimas compras
+│       │   ├── inicio.js       # Resumo do mês atual, últimas compras e atalho de sobras
 │       │   ├── compra.js       # Cadastro e edição de compras e itens (com autocomplete)
-│       │   ├── historico.js    # Meses, comparação e detalhes
-│       │   ├── sugestao.js     # Lista sugerida editável e estimativa de total
+│       │   ├── historico.js    # Meses, comparação, detalhes e sobras arquivadas
+│       │   ├── sugestao.js     # Lista sugerida, conta por item e "Já tem em casa"
+│       │   ├── sobras.js       # Registro, edição e exclusão das sobras do mês
 │       │   └── config.js       # Backup, exportação/importação e reset
 │       └── app.js              # Roteamento e ciclo de vida
 ├── tests/
-│   └── sugestao.test.js        # Testes unitários da lógica de negócios
+│   ├── sugestao.test.js        # Testes da lógica de negócios e sugestão
+│   ├── sobras.test.js          # Testes de sobras, arquivamento e backup
+│   └── teclado.test.js         # Testes do controlador de teclado, CSS e manifesto
 ├── capacitor.config.json       # Configuração do Capacitor (appId: com.luiz5644.despensaplus)
 ├── package.json
 └── README.md
@@ -97,7 +116,7 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
    ```
    *(Ou abra diretamente o arquivo `www/index.html` em qualquer navegador)*
 
-4. Para rodar a suíte de testes unitários:
+4. Para rodar a suíte de testes unitários (sugestão, sobras, backup e teclado):
    ```bash
    npm test
    ```
@@ -108,12 +127,17 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
 
 O repositório possui uma GitHub Action configurada em `.github/workflows/build-apk.yml` que compila o APK de forma 100% automatizada e o publica na aba **Releases**.
 
+> **Versão atual:** `1.0.1` (`versionCode 2` no Android). Esta versão adiciona as sobras do mês e o ajuste das barras fixas com o teclado aberto.
+
 ### Passo a passo para gerar uma nova versão:
 
-1. Crie e envie uma tag de versão (ex.: `v1.0.0`):
+1. Envie o código para o `main` e crie/envie a tag da versão:
    ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
+   git add .
+   git commit -m "feat: sobras do mês e ajuste do teclado"
+   git push origin main
+   git tag v1.0.1
+   git push origin v1.0.1
    ```
 
 2. No GitHub, acesse a aba **Actions** e acompanhe o workflow **Build e Publicar APK Android**.
