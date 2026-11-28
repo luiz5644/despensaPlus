@@ -3,7 +3,10 @@ main = "index.js"
 compatibility_date = "2024-11-01"
 
 [vars]
-NVIDIA_MODEL = "meta/llama-3.2-11b-vision-instruct"
+# "auto" faz o Worker consultar /v1/models e escolher o modelo de visão/OCR
+# mais capaz disponível. Você pode fixar um modelo específico se preferir.
+NVIDIA_MODEL = "auto"
+NVIDIA_MODEL_FALLBACK = "meta/llama-3.2-11b-vision-instruct"
 
 # Secrets necessários (defina via wrangler secret put):
 # - NVIDIA_API_KEY: chave da build.nvidia.com

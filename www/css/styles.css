@@ -2194,6 +2194,47 @@ body.teclado-aberto .botao-salvar-inline {
   margin-bottom: 2px;
 }
 
+.foto-nota__acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.foto-nota__acoes .botao {
+  padding-left: 8px;
+  padding-right: 8px;
+  font-size: .86rem;
+}
+
+.foto-nota__acoes .botao .icone {
+  width: 18px;
+  height: 18px;
+}
+
+.acoes-ocr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.modal__acoes--coluna {
+  flex-direction: column;
+}
+
+.modal__acoes--coluna .botao {
+  width: 100%;
+}
+
+body.teclado-aberto .modal-fundo {
+  align-items: flex-start;
+  padding-top: 8px;
+}
+
+body.teclado-aberto .modal {
+  max-height: 72vh;
+}
+
 /* --- Loading Modal & Spinner --- */
 .modal-fundo--loading {
   z-index: 9999;

@@ -10,6 +10,10 @@
 
   function render(el, ctx) {
     var estatisticas = storage.estatisticas();
+    var ocrConfig = D.ocrConfig;
+    var configOcr = ocrConfig && typeof ocrConfig.carregar === 'function'
+      ? ocrConfig.carregar()
+      : { workerUrl: '', appToken: '' };
 
     var html = '<section class="tela tela--config">';
     html += ui.cabecalho('Configurações', 'Ajustes e backup');
@@ -30,6 +34,31 @@
       '<div class="info-linha">' +
         '<span>Sobras ativas</span>' +
         '<strong>' + estatisticas.sobrasAtivas + '</strong>' +
+      '</div>' +
+    '</div>';
+
+    html += '<div class="secao">' +
+      '<h2 class="secao__titulo">Leitura por foto (OCR)</h2>' +
+      '<div class="cartao">' +
+        '<p class="texto-ajuda">Informe a URL e o token do seu Cloudflare Worker para usar a leitura de nota fiscal e de etiqueta. ' +
+          'Esses dados ficam salvos somente neste aparelho e não entram no backup.</p>' +
+        '<div class="campo">' +
+          '<label for="ocr-url">URL do Worker</label>' +
+          '<input id="ocr-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" ' +
+            'placeholder="https://seu-worker.workers.dev" value="' + utils.escapeHtml(configOcr.workerUrl) + '">' +
+          '<span class="campo__ajuda">Use a URL base, sem /api/ocr-nota.</span>' +
+        '</div>' +
+        '<div class="campo">' +
+          '<label for="ocr-token">Token do Worker</label>' +
+          '<input id="ocr-token" type="password" autocomplete="off" autocapitalize="off" ' +
+            'placeholder="Token definido em APP_TOKEN" value="' + utils.escapeHtml(configOcr.appToken) + '">' +
+          '<span class="campo__ajuda">O mesmo valor configurado no secret APP_TOKEN do Worker.</span>' +
+        '</div>' +
+        '<div class="acoes-ocr">' +
+          '<button type="button" class="botao botao--secundario" id="btn-testar-ocr">Testar conexão</button>' +
+          '<button type="button" class="botao botao--primario" id="btn-salvar-ocr">Salvar configuração</button>' +
+        '</div>' +
+        '<span class="campo__ajuda" id="ocr-status" role="status"></span>' +
       '</div>' +
     '</div>';
 
@@ -58,11 +87,12 @@
           '<img src="img/icon-64.png" alt="" width="44" height="44" class="topo__logo">' +
           '<div>' +
             '<strong>despensaPlus</strong>' +
-            '<span>Versão 1.1.1</span>' +
+            '<span>Versão 1.2.0</span>' +
           '</div>' +
         '</div>' +
         '<p class="texto-ajuda">Controle de compras de supermercado e despensa. ' +
-          'Funciona 100% offline e não envia dados para nenhum servidor.</p>' +
+          'O cadastro manual funciona 100% offline. Quando você configura a leitura por foto, ' +
+          'apenas a imagem é enviada ao seu Cloudflare Worker.</p>' +
         '<p class="texto-ajuda">Feito com HTML, CSS e JavaScript, empacotado com Capacitor.</p>' +
       '</div>' +
     '</div>';
@@ -109,6 +139,111 @@
 
     el.querySelector('#btn-copiar').addEventListener('click', function () {
       copiarJson();
+    });
+
+    var ocrUrlInput = el.querySelector('#ocr-url');
+    var ocrTokenInput = el.querySelector('#ocr-token');
+    var ocrStatus = el.querySelector('#ocr-status');
+    var btnTestarOcr = el.querySelector('#btn-testar-ocr');
+    var btnSalvarOcr = el.querySelector('#btn-salvar-ocr');
+
+    function normalizarUrlOcr() {
+      if (ocrConfig && typeof ocrConfig.normalizarUrl === 'function') {
+        return ocrConfig.normalizarUrl(ocrUrlInput.value);
+      }
+      return ocrUrlInput.value.trim().replace(/\/+$/, '');
+    }
+
+    function urlOcrValida(url) {
+      if (ocrConfig && typeof ocrConfig.urlValida === 'function') return ocrConfig.urlValida(url);
+      try {
+        var parsed = new URL(url);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch (erro) {
+        return false;
+      }
+    }
+
+    btnSalvarOcr.addEventListener('click', function () {
+      var url = normalizarUrlOcr();
+      var token = ocrTokenInput.value.trim();
+
+      if (!url && !token) {
+        if (ocrConfig && typeof ocrConfig.limpar === 'function') ocrConfig.limpar();
+        ocrStatus.textContent = 'Leitura por foto desativada.';
+        ui.toast('Leitura por foto desativada.');
+        return;
+      }
+
+      if (!url) {
+        ui.toast('Informe a URL do Worker.', 'erro');
+        ocrUrlInput.focus();
+        return;
+      }
+
+      if (!urlOcrValida(url)) {
+        ui.toast('A URL do Worker não é válida. Use algo como https://seu-worker.workers.dev.', 'erro');
+        ocrUrlInput.focus();
+        return;
+      }
+
+      if (!token) {
+        ui.toast('Informe o token do Worker.', 'erro');
+        ocrTokenInput.focus();
+        return;
+      }
+
+      try {
+        var salvo = ocrConfig.salvar({ workerUrl: url, appToken: token });
+        ocrUrlInput.value = salvo.workerUrl;
+        ocrStatus.textContent = 'Configuração salva neste aparelho.';
+        ui.toast('Configuração de leitura salva.');
+      } catch (erro) {
+        ui.toast(erro.message || 'Não foi possível salvar a configuração.', 'erro');
+      }
+    });
+
+    btnTestarOcr.addEventListener('click', async function () {
+      var url = normalizarUrlOcr();
+      var token = ocrTokenInput.value.trim();
+
+      if (!url) {
+        ui.toast('Informe a URL do Worker.', 'erro');
+        ocrUrlInput.focus();
+        return;
+      }
+
+      if (!urlOcrValida(url)) {
+        ui.toast('A URL do Worker não é válida. Use algo como https://seu-worker.workers.dev.', 'erro');
+        ocrUrlInput.focus();
+        return;
+      }
+
+      if (!token) {
+        ui.toast('Informe o token do Worker.', 'erro');
+        ocrTokenInput.focus();
+        return;
+      }
+
+      btnTestarOcr.disabled = true;
+      ocrStatus.textContent = 'Testando conexão...';
+
+      try {
+        var dados = await D.ocr.testarConexao(url, token);
+        if (dados && dados.nvidia_configurada === false) {
+          ocrStatus.textContent = 'Worker acessível, mas a NVIDIA_API_KEY não está configurada no Worker.';
+          ui.toast('Worker acessível, mas falta configurar a NVIDIA_API_KEY.', 'erro');
+        } else {
+          ocrStatus.textContent = 'Conexão funcionando' +
+            (dados && dados.versao ? ' (versão ' + dados.versao + ')' : '') + '.';
+          ui.toast('Conexão com o Worker funcionando.');
+        }
+      } catch (erro) {
+        ocrStatus.textContent = erro && erro.message ? erro.message : 'Não foi possível conectar.';
+        ui.toast(ocrStatus.textContent, 'erro');
+      } finally {
+        btnTestarOcr.disabled = false;
+      }
     });
 
     el.querySelector('#btn-apagar').addEventListener('click', async function () {

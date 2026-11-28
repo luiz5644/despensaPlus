@@ -6,11 +6,19 @@ App mobile para controle de compras de supermercado e despensa, desenvolvido com
 
 ## 1. O que o app faz
 
-- **Cadastro de itens por foto da nota fiscal (Novo na v1.1.0)**:
+- **Cadastro de itens por foto da nota fiscal**:
   - Fotografe o cupom fiscal diretamente na tela "Nova compra" usando `@capacitor/camera` (com fallback no navegador).
-  - A imagem é otimizada no próprio dispositivo (~1600px, JPEG ~0,8) e processada por uma função intermediária na Cloudflare com modelo multimodal de visão da **NVIDIA API**.
+  - A imagem é otimizada no próprio dispositivo (lado maior de até **2200px**, JPEG ~0,8) e processada por uma função intermediária na Cloudflare com modelo multimodal de visão da **NVIDIA API**.
   - **Tela de revisão obrigatória**: confira os itens antes de salvar, com vinculação automática a produtos do app, detecção de unidades (`un`, `kg`, `g`, `l`, `ml`, `pct`, `cx`) e alerta amarelo caso a soma dos itens divirja do total impresso no cupom.
   - **Dicionário inteligente de apelidos**: o app aprende as abreviações do cupom (ex.: `ARR TP1 5KG -> Arroz 5kg`) e liga automaticamente nas próximas compras.
+- **Leitura de etiqueta de preço de gôndola (Novo na v1.2.0)**:
+  - Na tela "Nova compra", o botão **“Fotografar etiqueta”** fica ao lado do botão da nota fiscal.
+  - A etiqueta é otimizada para até **1600px** no lado maior e enviada ao Worker, que devolve nome, marca, embalagem, preço, preço promocional, unidade, código de barras e data.
+  - Antes de salvar, um modal permite revisar e editar **nome, preço, quantidade (padrão 1) e unidade**. Nada é adicionado à compra sem tocar em **“Adicionar à compra”**.
+  - O botão **“Adicionar e ler outra etiqueta”** permite ler várias gôndolas em sequência.
+  - Se a leitura falhar, faltar internet ou o Worker não estiver configurado, o mesmo modal abre com os campos vazios e um motivo curto. O cadastro manual nunca é bloqueado.
+  - O código de barras é validado (EAN-8, EAN-13 e GTIN-14). Leituras seguintes do mesmo produto são vinculadas pelo EAN ou pelo nome já cadastrado.
+  - Um aviso discreto aparece quando o preço lido está muito diferente do último preço pago pelo produto.
 - **Painel de economia (Novo na v1.1.0)**:
   - Estimativa local e realista de quanto você pode economizar no próximo mês seguindo a lista sugerida e aproveitando os melhores preços históricos.
   - Composição detalhada: economia por sobras, economia por menor preço já pago e alertas de produtos mais caros em compras avulsas.
@@ -39,23 +47,38 @@ App mobile para controle de compras de supermercado e despensa, desenvolvido com
   - O campo focado é centralizado na tela e a lista de autocomplete permanece visível.
   - Enquanto o teclado está aberto, um botão **“Salvar compra”** aparece dentro do formulário.
   - Ao fechar o teclado, as barras voltam com uma transição curta, sem salto de layout.
-- **100% Offline e Seguro**:
-  - Todos os dados ficam salvos localmente no aparelho (`localStorage`).
-  - Não requer login nem banco de dados na nuvem.
-  - Backup completo em arquivo JSON (exportação e importação), incluindo compras, sobras e apelidos. Backups antigos continuam 100% compatíveis.
+- **Offline por padrão e seguro**:
+  - O cadastro manual e todos os dados ficam salvos localmente no aparelho (`localStorage`).
+  - Não requer login nem banco de dados na nuvem. A leitura por foto é opcional e usa somente o Worker que você configurar.
+  - Backup completo em arquivo JSON (exportação e importação), incluindo compras, sobras, apelidos e o EAN opcional dos produtos. Backups antigos continuam 100% compatíveis.
+  - A URL e o token do Worker ficam em uma chave separada e **não entram no backup**.
 
 ---
 
-## 2. Leitura da Nota Fiscal por Foto & Cloudflare Worker
+## 2. Leitura por Foto (nota fiscal e etiqueta) & Cloudflare Worker
 
-A leitura de cupom fiscal é intermediada por um Cloudflare Worker leve e gratuito localizado na pasta `/worker`.
+A leitura de nota fiscal e de etiqueta de gôndola é intermediada por um Cloudflare Worker leve e gratuito localizado na pasta `/worker`.
 
 ### Como funciona a segurança:
 - **Nenhuma chave secreta fica no app**: a `NVIDIA_API_KEY` fica armazenada exclusivamente nos Secrets da Cloudflare.
-- O app envia apenas a imagem reduzida e um token de aplicação (`X-App-Token`), configurado em `www/js/ocr-config.js`. Este token atua como barreira básica de uso contra terceiros.
-- A imagem nunca é salva em disco nem gravada em logs no servidor.
+- A **URL e o token do Worker são informados pelo usuário na tela Configurações**. Eles ficam em uma chave própria do `localStorage`, separada dos dados do app, e **não entram no backup JSON**.
+- O arquivo `www/js/ocr-config.js` começa com os valores vazios. Não há URL nem token fixos no APK ou no repositório.
+- O app envia apenas a imagem reduzida e o token no cabeçalho `X-App-Token`. A imagem nunca é salva em disco nem gravada em logs no servidor.
 
-### Passo a passo para configurar o Cloudflare Worker (Plano Gratuito):
+### Rotas do Worker:
+| Rota | Método | Função |
+| --- | --- | --- |
+| `/health` | `GET` | Confirma que o Worker está no ar, o token é válido e se a `NVIDIA_API_KEY` está configurada. |
+| `/api/ocr-nota` | `POST` | Lê o cupom fiscal e devolve os itens normalizados. |
+| `/api/ocr-etiqueta` | `POST` | Lê a etiqueta de gôndola e devolve nome, preço, unidade, EAN, data etc. |
+
+### Seleção de modelo:
+- O Worker consulta `GET https://integrate.api.nvidia.com/v1/models` e escolhe o modelo de visão/OCR mais capaz disponível na conta.
+- `NVIDIA_MODEL` pode ser `auto` (padrão) ou um modelo específico.
+- Em caso de erro 4xx/5xx, timeout ou JSON inválido, o Worker tenta **uma vez** o modelo reserva definido em `NVIDIA_MODEL_FALLBACK`.
+- A reserva padrão é `meta/llama-3.2-11b-vision-instruct`.
+
+### Passo a passo para publicar o Cloudflare Worker (Plano Gratuito):
 
 1. **Crie sua conta na Cloudflare e instale o Wrangler**:
    - Crie uma conta gratuita em [cloudflare.com](https://cloudflare.com) se ainda não tiver.
@@ -87,6 +110,7 @@ A leitura de cupom fiscal é intermediada por um Cloudflare Worker leve e gratui
      wrangler secret put APP_TOKEN
      # Digite o token escolhido (ex: meu-token-secreto-123)
      ```
+   - O Worker **não possui token padrão**. Se `APP_TOKEN` não estiver configurado, as rotas respondem erro 500.
 
 4. **Faça o deploy do Worker**:
    ```bash
@@ -95,16 +119,55 @@ A leitura de cupom fiscal é intermediada por um Cloudflare Worker leve e gratui
    O Wrangler exibirá a URL publicada do seu Worker, por exemplo:
    `https://despensaplus-ocr.<seu-subdominio>.workers.dev`
 
-5. **Configure a URL no aplicativo**:
-   - Abra o arquivo `www/js/ocr-config.js` no projeto.
-   - Atualize os campos com a URL e o token que você definiu:
-     ```javascript
-     return {
-       workerUrl: 'https://despensaplus-ocr.<seu-subdominio>.workers.dev',
-       appToken: 'meu-token-secreto-123'
-     };
+5. **Configure no aplicativo**:
+   - Abra o app e vá em **Ajustes → Leitura por foto (OCR)**.
+   - Informe a **URL base** do Worker, sem `/api/ocr-nota`:
      ```
-   - Pronto! O botão "Fotografar nota" na tela "Nova compra" já estará conectado.
+     https://despensaplus-ocr.<seu-subdominio>.workers.dev
+     ```
+   - Informe o mesmo token salvo em `APP_TOKEN`.
+   - Toque em **Testar conexão**. O app chama `GET <workerUrl>/health`.
+   - Se aparecer “Conexão funcionando”, toque em **Salvar configuração**.
+   - Pronto! Os botões **“Fotografar nota fiscal”** e **“Fotografar etiqueta”** na tela “Nova compra” já estarão conectados.
+
+6. **Teste o Worker pelo terminal (opcional)**:
+   ```bash
+   curl -i https://despensaplus-ocr.<seu-subdominio>.workers.dev/health \
+     -H "X-App-Token: SEU_TOKEN"
+   ```
+   Resposta esperada:
+   ```json
+   {
+     "ok": true,
+     "servico": "despensaPlus-ocr",
+     "versao": "1.2.0",
+     "nvidia_configurada": true,
+     "modelo_principal": "auto",
+     "modelo_reserva": "meta/llama-3.2-11b-vision-instruct"
+   }
+   ```
+   Para testar uma etiqueta de verdade, envie a imagem em base64.
+
+   **Linux/macOS (bash):**
+   ```bash
+   curl -i -X POST https://despensaplus-ocr.<seu-subdominio>.workers.dev/api/ocr-etiqueta \
+     -H "Content-Type: application/json" \
+     -H "X-App-Token: SEU_TOKEN" \
+     -d "{\"imagemBase64\":\"$(base64 -w0 etiqueta.jpg)\",\"mimeType\":\"image/jpeg\"}"
+   ```
+
+   **Windows (PowerShell):**
+   ```powershell
+   $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("etiqueta.jpg"))
+   $corpo = @{ imagemBase64 = $b64; mimeType = "image/jpeg" } | ConvertTo-Json -Compress
+   Invoke-RestMethod -Method Post `
+     -Uri "https://despensaplus-ocr.<seu-subdominio>.workers.dev/api/ocr-etiqueta" `
+     -Headers @{ "X-App-Token" = "SEU_TOKEN" } `
+     -ContentType "application/json" `
+     -Body $corpo
+   ```
+
+> O cadastro manual continua funcionando sem Worker, sem internet e sem token configurado.
 
 ---
 
@@ -141,7 +204,7 @@ $$\text{Qtd. Sugerida} = \max\left(0,\ \sum \text{Qtd. Mensal} + \sum \text{Qtd.
    - Feijão vai para **“Já tem em casa”** (`10 − 10 = 0`), fica fora do total estimado, com opção de adicionar manualmente.
 4. **Ciclo mensal**: ao registrar nova compra mensal, as sobras ativas são arquivadas para não serem descontadas duas vezes.
 
-Esses cálculos são cobertos por **25 testes automatizados** em `tests/`.
+Esses cálculos são cobertos por **37 testes automatizados** em `tests/`, incluindo leitura de nota, etiqueta de gôndola, EAN e configuração do Worker.
 
 ---
 
@@ -151,9 +214,9 @@ Esses cálculos são cobertos por **25 testes automatizados** em `tests/`.
 ├── .github/workflows/
 │   └── build-apk.yml           # CI/CD: compilação e release do APK no GitHub
 ├── android/                    # Projeto nativo Android (Capacitor)
-├── worker/                     # Cloudflare Worker para leitura de notas fiscais
-│   ├── wrangler.toml           # Configuração do Worker
-│   └── index.js                # Lógica de validação e comunicação com a NVIDIA API
+├── worker/                     # Cloudflare Worker para leitura de nota e etiqueta
+│   ├── wrangler.toml           # Configuração, modelo principal e modelo reserva
+│   └── index.js                # Rotas /health, /api/ocr-nota e /api/ocr-etiqueta
 ├── www/                        # Código web do app
 │   ├── index.html              # Estrutura e navegação principal
 │   ├── css/
@@ -164,24 +227,28 @@ Esses cálculos são cobertos por **25 testes automatizados** em `tests/`.
 │       ├── storage.js          # Persistência local, apelidos e backup JSON
 │       ├── sugestao.js         # Lógica de cálculo, resumo, unidades e sugestões
 │       ├── economia.js         # Cálculos de economia e modal de composição
-│       ├── ocr-config.js       # Configuração de URL e token do Worker
-│       ├── ocr.js              # Captura e redimensionamento de fotos
+│       ├── ocr-config.js       # URL e token do Worker salvos no aparelho (fora do backup)
+│       ├── ocr.js              # Captura, permissões e redimensionamento de fotos
+│       ├── etiqueta.js         # Parse de preço, EAN, normalização e vínculo da etiqueta
 │       ├── ui.js               # Componentes de interface (toasts, modais, cabeçalhos)
 │       ├── teclado.js          # Detecção do teclado virtual e ajuste das barras fixas
 │       ├── screens/            # Telas do app
 │       │   ├── inicio.js       # Resumo do mês, últimas compras, sobras e card economia
-│       │   ├── compra.js       # Formulário manual e botão de fotografar nota
+│       │   ├── compra.js       # Formulário manual, foto da nota e foto da etiqueta
 │       │   ├── revisao-nota.js # Conferência obrigatória de cupom, vínculos e alertas
 │       │   ├── historico.js    # Meses, comparação, detalhes e sobras arquivadas
 │       │   ├── sugestao.js     # Lista sugerida, conta por item e "Já tem em casa"
 │       │   ├── sobras.js       # Registro, edição e exclusão das sobras do mês
-│       │   └── config.js       # Backup, exportação/importação e reset
+│       │   └── config.js       # OCR (URL/token/teste), backup, exportação/importação e reset
 │       └── app.js              # Roteamento e ciclo de vida
 ├── tests/
 │   ├── sugestao.test.js        # Testes da lógica de negócios e sugestão
 │   ├── sobras.test.js          # Testes de sobras, arquivamento e backup
 │   ├── teclado.test.js         # Testes do controlador de teclado e CSS
 │   ├── nota-apelidos.test.js   # Testes de leitura de nota, apelidos e divergência
+│   ├── etiqueta.test.js        # Testes de preço pt-BR, EAN, normalização e vínculo
+│   ├── ocr-config.test.js      # Testes da configuração do Worker fora do backup
+│   ├── worker.test.js          # Testes estáticos das rotas e do fallback do Worker
 │   ├── economia.test.js        # Testes de economia por sobras e menor preço
 │   └── seguranca-chaves.test.js# Testes de integridade de backup e segurança de chaves
 ├── capacitor.config.json       # Configuração do Capacitor (appId: com.luiz5644.despensaplus)
@@ -222,17 +289,17 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
 
 O repositório possui uma GitHub Action configurada em `.github/workflows/build-apk.yml` que compila o APK de forma 100% automatizada e o publica na aba **Releases**.
 
-> **Versão atual:** `1.1.1` (`versionCode 4` no Android). Esta versão inclui o cadastro de compras por foto de nota fiscal, o painel de economia e a correção do teste que impedia o build da `v1.1.0`.
+> **Versão atual:** `1.2.0` (`versionCode 5` no Android). Esta versão inclui a leitura de etiqueta de gôndola, a configuração do Worker pelo próprio app (URL e token fora do backup) e a correção da leitura de nota fiscal.
 
 ### Passo a passo para gerar uma nova versão:
 
 1. Envie o código para a branch `main` e crie/envie a tag da versão:
    ```bash
    git add .
-   git commit -m "fix: corrige teste do OCR e publica v1.1.1"
+   git commit -m "feat: leitura de etiqueta e configuração do Worker (v1.2.0)"
    git push origin main
-   git tag v1.1.1
-   git push origin v1.1.1
+   git tag v1.2.0
+   git push origin v1.2.0
    ```
 
 2. No GitHub, acesse a aba **Actions** e acompanhe o workflow **Build e Publicar APK Android**.

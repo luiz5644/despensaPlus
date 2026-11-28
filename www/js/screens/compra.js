@@ -87,13 +87,18 @@
           '<div class="foto-nota__info">' +
             '<div class="foto-nota__icone">' + ui.icone('camera') + '</div>' +
             '<div class="foto-nota__texto">' +
-              '<strong>Cadastrar por foto da nota</strong>' +
-              '<p class="texto-ajuda">Fotografe o cupom fiscal para ler e preencher os itens automaticamente com IA.</p>' +
+              '<strong>Cadastrar por foto da nota ou etiqueta</strong>' +
+              '<p class="texto-ajuda">Fotografe o cupom fiscal ou a etiqueta de preço para preencher os itens com IA.</p>' +
             '</div>' +
           '</div>' +
-          '<button type="button" class="botao botao--primario botao--bloco" id="btn-fotografar-nota">' +
-            ui.icone('camera') + ' Fotografar nota fiscal' +
-          '</button>' +
+          '<div class="foto-nota__acoes">' +
+            '<button type="button" class="botao botao--primario" id="btn-fotografar-nota">' +
+              ui.icone('camera') + ' Fotografar nota fiscal' +
+            '</button>' +
+            '<button type="button" class="botao botao--secundario" id="btn-fotografar-etiqueta">' +
+              ui.icone('etiqueta') + ' Fotografar etiqueta' +
+            '</button>' +
+          '</div>' +
         '</div>'
       ) : '') +
       '<form id="form-compra" novalidate>' +
@@ -175,6 +180,26 @@
       '<input type="radio" name="tipo" value="' + valor + '"' + (ativo === valor ? ' checked' : '') + '>' +
       '<span>' + titulo + '<small>' + ajuda + '</small></span>' +
     '</label>';
+  }
+
+  function motivoCurtoEtiqueta(erro) {
+    var codigo = erro && erro.codigo ? String(erro.codigo) : '';
+    if (codigo === 'SEM_CONFIG') return 'A leitura por foto ainda não está configurada.';
+    if (codigo === 'SEM_INTERNET') return 'Sem conexão com a internet.';
+    if (codigo === 'TOKEN') return 'O token do Worker está inválido.';
+    if (codigo === 'TIMEOUT') return 'A leitura demorou demais.';
+    if (codigo === 'JSON') return 'Não foi possível interpretar a etiqueta.';
+    if (codigo === 'NVIDIA' || codigo === 'REDE' || codigo === 'URL') {
+      return 'O serviço de leitura está indisponível.';
+    }
+    return 'Não foi possível ler a etiqueta.';
+  }
+
+  function opcoesUnidade(selecionada) {
+    return ['un', 'kg', 'g', 'l', 'ml', 'pct', 'cx'].map(function (unidade) {
+      return '<option value="' + unidade + '"' + (unidade === selecionada ? ' selected' : '') + '>' +
+        unidade + '</option>';
+    }).join('');
   }
 
   function configurar(el, ctx, editando) {
@@ -440,6 +465,184 @@
       nomeInput.focus();
     }
 
+    function iniciarLeituraEtiqueta() {
+      var loading = null;
+
+      (async function () {
+        try {
+          var foto = await D.ocr.capturarFoto({
+            ladoMaximo: D.ocr.LADO_MAXIMO_ETIQUETA || 1600,
+            aoAvisar: function (mensagem) {
+              ui.toast(mensagem, 'erro');
+            }
+          });
+          if (!foto || !foto.base64) return;
+
+          loading = ui.mostrarCarregando('Lendo a etiqueta...');
+          var dados = await D.ocr.enviarParaOcr(foto.base64, foto.mimeType, { tipo: 'etiqueta' });
+          loading.fechar();
+          loading = null;
+
+          abrirModalEtiqueta(D.etiqueta.normalizarResposta(dados), null);
+        } catch (erro) {
+          if (loading) {
+            loading.fechar();
+            loading = null;
+          }
+          if (erro && erro.cancelado) return;
+
+          abrirModalEtiqueta(D.etiqueta.etiquetaVazia(), motivoCurtoEtiqueta(erro));
+        }
+      })();
+    }
+
+    function abrirModalEtiqueta(etiqueta, motivo) {
+      var vinculo = D.etiqueta.sugerirProduto(etiqueta, storage);
+      var produto = vinculo.produto;
+      var nomeInicial = produto
+        ? produto.nome
+        : (etiqueta.nome_sugerido || etiqueta.nome_etiqueta || '');
+      var precoInicial = D.etiqueta.precoEfetivo(etiqueta);
+      var unidadeInicial = D.etiqueta.unidadeDe(etiqueta);
+      var ean = etiqueta.codigo_barras_confiavel ? etiqueta.codigo_barras : null;
+
+      var detalhes = [];
+      if (etiqueta.marca) detalhes.push('Marca: ' + etiqueta.marca);
+      if (etiqueta.embalagem) detalhes.push('Embalagem: ' + etiqueta.embalagem);
+
+      var html = '<form id="form-etiqueta" novalidate>' +
+        (motivo
+          ? '<p class="texto-ajuda">' + utils.escapeHtml(motivo) +
+            ' Preencha os campos abaixo ou cancele para usar o cadastro manual.</p>'
+          : '') +
+        (detalhes.length
+          ? '<p class="texto-ajuda">' + utils.escapeHtml(detalhes.join(' · ')) + '</p>'
+          : '') +
+        '<div class="campo">' +
+          '<label for="etiqueta-nome">Nome do produto</label>' +
+          '<input id="etiqueta-nome" type="text" autocomplete="off" autocapitalize="sentences" ' +
+            'enterkeyhint="next" value="' + utils.escapeHtml(nomeInicial) + '">' +
+          (ean ? '<span class="campo__ajuda">Código de barras: ' + utils.escapeHtml(ean) + '</span>' : '') +
+        '</div>' +
+        '<div class="campo-duplo">' +
+          '<div class="campo">' +
+            '<label for="etiqueta-preco">Preço (R$)</label>' +
+            '<input id="etiqueta-preco" type="text" inputmode="decimal" enterkeyhint="next" ' +
+              'value="' + (precoInicial != null ? Number(precoInicial).toFixed(2).replace('.', ',') : '') + '">' +
+          '</div>' +
+          '<div class="campo">' +
+            '<label for="etiqueta-quantidade">Quantidade</label>' +
+            '<input id="etiqueta-quantidade" type="text" inputmode="decimal" enterkeyhint="done" value="1">' +
+          '</div>' +
+        '</div>' +
+        '<div class="campo">' +
+          '<label for="etiqueta-unidade">Unidade</label>' +
+          '<select id="etiqueta-unidade">' + opcoesUnidade(unidadeInicial) + '</select>' +
+        '</div>' +
+        '<div id="etiqueta-aviso-preco"></div>' +
+        '<div class="modal__acoes modal__acoes--coluna">' +
+          '<button type="submit" class="botao botao--primario botao--bloco" id="btn-adicionar-etiqueta">' +
+            'Adicionar à compra' +
+          '</button>' +
+          '<button type="button" class="botao botao--secundario botao--bloco" id="btn-adicionar-ler-outra">' +
+            'Adicionar e ler outra etiqueta' +
+          '</button>' +
+          '<button type="button" class="botao botao--texto botao--bloco" id="btn-cancelar-etiqueta">' +
+            'Cancelar' +
+          '</button>' +
+        '</div>' +
+      '</form>';
+
+      var modal = ui.abrirModal('Confirmar etiqueta', html);
+      var form = modal.corpo.querySelector('#form-etiqueta');
+      var etiquetaNome = modal.corpo.querySelector('#etiqueta-nome');
+      var etiquetaPreco = modal.corpo.querySelector('#etiqueta-preco');
+      var etiquetaQuantidade = modal.corpo.querySelector('#etiqueta-quantidade');
+      var etiquetaUnidade = modal.corpo.querySelector('#etiqueta-unidade');
+      var avisoPreco = modal.corpo.querySelector('#etiqueta-aviso-preco');
+
+      function atualizarAvisoPreco() {
+        if (!avisoPreco) return;
+
+        var nome = etiquetaNome.value.trim();
+        var preco = D.etiqueta.parsePreco(etiquetaPreco.value);
+        var referencia = D.etiqueta.ultimoPrecoPago(storage.listarCompras(), nome);
+
+        if (preco != null && referencia != null && D.etiqueta.precoMuitoDiferente(preco, referencia)) {
+          var diferenca = preco - referencia;
+          var percentual = Math.round((diferenca / referencia) * 100);
+          avisoPreco.innerHTML = '<span class="campo__aviso">Último preço pago: ' +
+            utils.formatarMoeda(referencia) + '. O preço lido está ' +
+            (percentual >= 0 ? percentual + '% acima' : Math.abs(percentual) + '% abaixo') +
+            '. Confira antes de adicionar.</span>';
+        } else {
+          avisoPreco.innerHTML = '';
+        }
+      }
+
+      function adicionar(lerOutra) {
+        var nome = etiquetaNome.value.trim();
+        if (!nome) {
+          ui.toast('Informe o nome do produto.', 'erro');
+          etiquetaNome.focus();
+          return;
+        }
+
+        var preco = D.etiqueta.parsePreco(etiquetaPreco.value);
+        if (preco == null || preco < 0) {
+          ui.toast('Informe um preço válido.', 'erro');
+          etiquetaPreco.focus();
+          return;
+        }
+
+        var quantidade = utils.parseNumero(etiquetaQuantidade.value);
+        if (!Number.isFinite(quantidade) || quantidade <= 0) {
+          ui.toast('Informe uma quantidade maior que zero.', 'erro');
+          etiquetaQuantidade.focus();
+          return;
+        }
+
+        var produtoFinal = storage.garantirProduto(nome, ean);
+        if (ean && produtoFinal) storage.definirEanProduto(produtoFinal.id, ean);
+
+        rascunho.itens.push({
+          id: utils.uid('item'),
+          produtoId: produtoFinal ? produtoFinal.id : null,
+          nome: produtoFinal ? produtoFinal.nome : nome,
+          unidade: etiquetaUnidade.value,
+          quantidade: utils.arredondar(quantidade, 3),
+          valorUnitario: utils.arredondar(preco, 2)
+        });
+
+        renderizarItens();
+        ui.toast('Etiqueta adicionada à compra.');
+        modal.fechar();
+
+        if (lerOutra) iniciarLeituraEtiqueta();
+      }
+
+      form.addEventListener('submit', function (evento) {
+        evento.preventDefault();
+        adicionar(false);
+      });
+
+      modal.corpo.querySelector('#btn-adicionar-ler-outra').addEventListener('click', function () {
+        adicionar(true);
+      });
+      modal.corpo.querySelector('#btn-cancelar-etiqueta').addEventListener('click', modal.fechar);
+
+      etiquetaNome.addEventListener('input', atualizarAvisoPreco);
+      etiquetaPreco.addEventListener('input', atualizarAvisoPreco);
+
+      [etiquetaNome, etiquetaPreco, etiquetaQuantidade, etiquetaUnidade].forEach(function (campo) {
+        campo.addEventListener('focus', function () {
+          if (D.tecladoApp) D.tecladoApp.garantirVisivel(campo, { block: 'center' });
+        });
+      });
+
+      atualizarAvisoPreco();
+    }
+
     // --- Eventos ---
 
     segmentado.addEventListener('change', function (evento) {
@@ -583,7 +786,12 @@
       btnFotografar.addEventListener('click', async function () {
         var loading = null;
         try {
-          var foto = await D.ocr.capturarFoto();
+          var foto = await D.ocr.capturarFoto({
+            ladoMaximo: D.ocr.LADO_MAXIMO_NOTA || 2200,
+            aoAvisar: function (mensagem) {
+              ui.toast(mensagem, 'erro');
+            }
+          });
           if (!foto || !foto.base64) return;
 
           loading = ui.mostrarCarregando('Lendo a nota fiscal...');
@@ -611,6 +819,11 @@
           );
         }
       });
+    }
+
+    var btnFotografarEtiqueta = el.querySelector('#btn-fotografar-etiqueta');
+    if (btnFotografarEtiqueta) {
+      btnFotografarEtiqueta.addEventListener('click', iniciarLeituraEtiqueta);
     }
 
     var btnExcluirCompra = el.querySelector('#btn-excluir-compra');

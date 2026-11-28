@@ -14,6 +14,34 @@
     return { versao: VERSAO, produtos: [], compras: [], sobras: [], apelidos: [] };
   }
 
+  function validarEan(codigo) {
+    var digitos = String(codigo == null ? '' : codigo).replace(/\D/g, '');
+    if (digitos.length !== 8 && digitos.length !== 13 && digitos.length !== 14) return false;
+
+    var soma = 0;
+    var peso = 3;
+    for (var i = digitos.length - 2; i >= 0; i -= 1) {
+      soma += Number(digitos.charAt(i)) * peso;
+      peso = peso === 3 ? 1 : 3;
+    }
+
+    return ((10 - (soma % 10)) % 10) === Number(digitos.charAt(digitos.length - 1));
+  }
+
+  /**
+   * Mantém apenas EAN-8, EAN-13 ou GTIN-14 com dígito verificador válido.
+   */
+  function normalizarEan(valor) {
+    var digitos = String(valor == null ? '' : valor).replace(/\D/g, '');
+    if (!digitos) return null;
+    if (validarEan(digitos)) return digitos;
+
+    // Leitores que devolvem número podem perder o zero à esquerda.
+    if (digitos.length === 12 && validarEan('0' + digitos)) return '0' + digitos;
+    if (digitos.length === 13 && validarEan('0' + digitos)) return '0' + digitos;
+    return null;
+  }
+
   function normalizarProduto(produto) {
     if (!produto || typeof produto !== 'object') return null;
     var nome = String(produto.nome == null ? '' : produto.nome).trim();
@@ -21,7 +49,8 @@
     return {
       id: String(produto.id || utils.uid('prod')),
       nome: nome,
-      chave: utils.normalizar(nome)
+      chave: utils.normalizar(nome),
+      ean: normalizarEan(produto.ean)
     };
   }
 
@@ -129,21 +158,26 @@
     };
   }
 
-  function garantirProdutoNoEstado(estado, nome) {
+  function garantirProdutoNoEstado(estado, nome, ean) {
     var limpo = String(nome == null ? '' : nome).trim();
     if (!limpo) return null;
 
+    var eanNormalizado = normalizarEan(ean);
     var chave = utils.normalizar(limpo);
     var existente = estado.produtos.filter(function (produto) {
       return produto.chave === chave;
     })[0];
 
-    if (existente) return existente;
+    if (existente) {
+      if (eanNormalizado) existente.ean = eanNormalizado;
+      return existente;
+    }
 
     var produto = {
       id: utils.uid('prod'),
       nome: limpo,
-      chave: chave
+      chave: chave,
+      ean: eanNormalizado
     };
     estado.produtos.push(produto);
     return produto;
@@ -189,7 +223,8 @@
           produto = {
             id: utils.uid('prod'),
             nome: item.nome,
-            chave: utils.normalizar(item.nome)
+            chave: utils.normalizar(item.nome),
+            ean: null
           };
           produtos.push(produto);
           porChave[produto.chave] = produto;
@@ -218,7 +253,8 @@
         produto = {
           id: utils.uid('prod'),
           nome: sobra.nome,
-          chave: utils.normalizar(sobra.nome)
+          chave: utils.normalizar(sobra.nome),
+          ean: null
         };
         produtos.push(produto);
         porChave[produto.chave] = produto;
@@ -361,10 +397,33 @@
     });
   }
 
-  function garantirProduto(nome) {
+  function garantirProduto(nome, ean) {
     var estado = carregar();
-    var produto = garantirProdutoNoEstado(estado, nome);
+    var produto = garantirProdutoNoEstado(estado, nome, ean);
     if (produto) salvar(estado);
+    return produto;
+  }
+
+  function produtoPorEan(ean) {
+    var alvo = normalizarEan(ean);
+    if (!alvo) return null;
+    return carregar().produtos.filter(function (produto) {
+      return produto.ean === alvo;
+    })[0] || null;
+  }
+
+  function definirEanProduto(produtoId, ean) {
+    var alvo = normalizarEan(ean);
+    if (!alvo) return null;
+
+    var estado = carregar();
+    var produto = estado.produtos.filter(function (registro) {
+      return registro.id === String(produtoId);
+    })[0];
+    if (!produto) return null;
+
+    produto.ean = alvo;
+    salvar(estado);
     return produto;
   }
 
@@ -551,10 +610,18 @@
     return true;
   }
 
-  function sugerirVinculoProduto(textoCupom, nomeSugerido) {
+  function sugerirVinculoProduto(textoCupom, nomeSugerido, ean) {
     var estado = carregar();
     var chaveCupom = utils.normalizar(textoCupom);
     var chaveSugerida = utils.normalizar(nomeSugerido);
+    var eanNormalizado = normalizarEan(ean);
+
+    if (eanNormalizado) {
+      var prodEan = estado.produtos.filter(function (p) { return p.ean === eanNormalizado; })[0];
+      if (prodEan) {
+        return { produto: prodEan, origem: 'ean', confianca: 'alta' };
+      }
+    }
 
     if (chaveCupom) {
       var ap = estado.apelidos.filter(function (a) { return a.chaveCupom === chaveCupom; })[0];
@@ -674,6 +741,8 @@
     excluirCompra: excluirCompra,
     listarProdutos: listarProdutos,
     garantirProduto: garantirProduto,
+    produtoPorEan: produtoPorEan,
+    definirEanProduto: definirEanProduto,
     listarSobras: listarSobras,
     obterSobra: obterSobra,
     sobraAtivaPorNome: sobraAtivaPorNome,
