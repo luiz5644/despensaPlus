@@ -10,7 +10,7 @@
  * O app envia o token compartilhado no cabeçalho X-App-Token.
  */
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.2.1';
 const ENDPOINT_NVIDIA = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const ENDPOINT_MODELOS = 'https://integrate.api.nvidia.com/v1/models';
 const MODELO_RESERVA_PADRAO = 'meta/llama-3.2-11b-vision-instruct';

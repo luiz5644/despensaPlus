@@ -87,7 +87,7 @@
           '<img src="img/icon-64.png" alt="" width="44" height="44" class="topo__logo">' +
           '<div>' +
             '<strong>despensaPlus</strong>' +
-            '<span>Versão 1.2.0</span>' +
+            '<span>Versão 1.2.1</span>' +
           '</div>' +
         '</div>' +
         '<p class="texto-ajuda">Controle de compras de supermercado e despensa. ' +

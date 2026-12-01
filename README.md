@@ -140,7 +140,7 @@ A leitura de nota fiscal e de etiqueta de gôndola é intermediada por um Cloudf
    {
      "ok": true,
      "servico": "despensaPlus-ocr",
-     "versao": "1.2.0",
+     "versao": "1.2.1",
      "nvidia_configurada": true,
      "modelo_principal": "auto",
      "modelo_reserva": "meta/llama-3.2-11b-vision-instruct"
@@ -289,17 +289,17 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
 
 O repositório possui uma GitHub Action configurada em `.github/workflows/build-apk.yml` que compila o APK de forma 100% automatizada e o publica na aba **Releases**.
 
-> **Versão atual:** `1.2.0` (`versionCode 5` no Android). Esta versão inclui a leitura de etiqueta de gôndola, a configuração do Worker pelo próprio app (URL e token fora do backup) e a correção da leitura de nota fiscal.
+> **Versão atual:** `1.2.1` (`versionCode 6` no Android). Esta versão repete a publicação da `v1.2.0`, cujo workflow foi cancelado durante a compilação do APK, e inclui a leitura de etiqueta de gôndola, a configuração do Worker pelo próprio app (URL e token fora do backup) e a correção da leitura de nota fiscal.
 
 ### Passo a passo para gerar uma nova versão:
 
 1. Envie o código para a branch `main` e crie/envie a tag da versão:
    ```bash
    git add .
-   git commit -m "feat: leitura de etiqueta e configuração do Worker (v1.2.0)"
+   git commit -m "fix: republica APK da v1.2.0 como v1.2.1"
    git push origin main
-   git tag v1.2.0
-   git push origin v1.2.0
+   git tag v1.2.1
+   git push origin v1.2.1
    ```
 
 2. No GitHub, acesse a aba **Actions** e acompanhe o workflow **Build e Publicar APK Android**.
