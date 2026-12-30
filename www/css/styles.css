@@ -2566,3 +2566,24 @@ body.teclado-aberto .modal {
   }
 }
 
+.compra-rapida {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.compra-rapida h2,
+.compra-rapida p {
+  margin: 0;
+}
+
+.atalhos-produtos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.compra-rapida [hidden] {
+  display: none;
+}
