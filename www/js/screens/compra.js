@@ -86,6 +86,20 @@
         '<h2>Adicionar rapidamente</h2>' +
         '<button type="button" class="botao botao--primario botao--bloco" id="btn-voz">🎙️ Falar produtos</button>' +
         '<p class="texto-ajuda" id="status-voz" role="status" aria-live="polite">Ex.: leite dois por cinco reais e cinquenta centavos.</p>' +
+        '<div id="previa-voz" class="previa-voz" hidden>' +
+          '<strong>Confira o que entendi</strong>' +
+          '<p id="transcricao-voz" class="texto-ajuda"></p>' +
+          '<div class="campo"><label for="voz-nome">Produto</label><input id="voz-nome" type="text"></div>' +
+          '<div class="campo-duplo">' +
+            '<div class="campo"><label for="voz-qtd">Quantidade</label><input id="voz-qtd" inputmode="decimal"></div>' +
+            '<div class="campo"><label for="voz-preco">Preço unitário (R$)</label><input id="voz-preco" inputmode="decimal"></div>' +
+          '</div>' +
+          '<div id="alternativas-voz"></div>' +
+          '<div class="acoes-item">' +
+            '<button type="button" class="botao botao--primario" id="voz-confirmar">Confirmar item</button>' +
+            '<button type="button" class="botao botao--texto" id="voz-descartar">Descartar</button>' +
+          '</div>' +
+        '</div>' +
         '<button type="button" class="botao botao--texto" id="btn-desfazer-rapido" hidden>Desfazer último</button>' +
         '<div id="atalhos-produtos"></div>' +
       '</div>' +
@@ -190,6 +204,14 @@
     var btnCancelarItem = el.querySelector('#btn-cancelar-item');
     var btnVoz = el.querySelector('#btn-voz');
     var statusVoz = el.querySelector('#status-voz');
+    var previaVoz = el.querySelector('#previa-voz');
+    var transcricaoVoz = el.querySelector('#transcricao-voz');
+    var nomeVoz = el.querySelector('#voz-nome');
+    var qtdVoz = el.querySelector('#voz-qtd');
+    var precoVoz = el.querySelector('#voz-preco');
+    var alternativasVoz = el.querySelector('#alternativas-voz');
+    var previaPendente = false;
+    var precoSugeridoVoz = false;
     var atalhos = el.querySelector('#atalhos-produtos');
     var btnDesfazer = el.querySelector('#btn-desfazer-rapido');
     var catalogo = D.compraRapida.catalogo(storage.listarCompras());
@@ -285,6 +307,8 @@
     }
 
     function receberFrase(texto) {
+      var frases = Array.isArray(texto) ? texto : [texto];
+      texto = frases[0] || '';
       var comando = utils.normalizar(texto).replace(/[.!?]+$/, '');
       if (comando === 'parar' || comando === 'parar de ouvir') {
         pararVoz();
@@ -295,12 +319,69 @@
         desfazerRapido();
         return;
       }
-      var dados = D.compraRapida.interpretar(texto, catalogo);
-      if (!dados) {
-        statusVoz.textContent = 'Não entendi. Diga o nome, a quantidade e o preço.';
+      if (previaPendente) {
+        if (comando === 'confirmar' || comando === 'sim' || comando === 'confirmar item') {
+          confirmarPrevia();
+        } else if (comando === 'descartar' || comando === 'cancelar' || comando === 'repetir') {
+          descartarPrevia();
+        } else {
+          statusVoz.textContent = 'Confirme ou descarte a prévia antes do próximo produto.';
+        }
         return;
       }
-      inserirRapido(dados);
+      var melhor = D.compraRapida.melhorAlternativa(frases, catalogo);
+      if (!melhor) {
+        statusVoz.textContent = 'Não entendi. Repita o produto e o preço.';
+        return;
+      }
+      function preencherPrevia(frase) {
+        var dados = D.compraRapida.interpretar(frase, catalogo);
+        if (!dados) return;
+        transcricaoVoz.textContent = 'Ouvi: “' + frase + '”';
+        nomeVoz.value = dados.nome;
+        qtdVoz.value = String(dados.quantidade).replace('.', ',');
+        precoVoz.value = dados.valorUnitario == null ? '' : Number(dados.valorUnitario).toFixed(2).replace('.', ',');
+        precoSugeridoVoz = Boolean(dados.sugerido);
+        if (dados.sugerido) transcricaoVoz.textContent += ' · Preço anterior sugerido.';
+      }
+      preencherPrevia(melhor.texto);
+      alternativasVoz.innerHTML = '';
+      frases.filter(function (f, i, a) { return f && f !== melhor.texto && a.indexOf(f) === i; })
+        .slice(0, 3).forEach(function (f) {
+          var botao = document.createElement('button');
+          botao.type = 'button';
+          botao.className = 'botao botao--secundario';
+          botao.textContent = f;
+          botao.addEventListener('click', function () { preencherPrevia(f); });
+          alternativasVoz.appendChild(botao);
+        });
+      previaPendente = true;
+      previaVoz.hidden = false;
+      statusVoz.textContent = 'Confira a prévia. Diga “confirmar” ou “descartar”.';
+    }
+
+    function descartarPrevia() {
+      previaPendente = false;
+      previaVoz.hidden = true;
+      statusVoz.textContent = ouvindo ? 'Ouvindo… fale o próximo produto.' : 'Prévia descartada.';
+    }
+
+    function confirmarPrevia() {
+      if (!previaPendente) return;
+      if (idEmEdicao) {
+        statusVoz.textContent = 'Conclua a edição do item antes de confirmar.';
+        return;
+      }
+      var nome = nomeVoz.value.trim();
+      var qtd = utils.parseNumero(qtdVoz.value);
+      var preco = utils.parseNumero(precoVoz.value);
+      if (!nome || !Number.isFinite(qtd) || qtd <= 0 || !Number.isFinite(preco) || preco < 0) {
+        statusVoz.textContent = 'Complete nome, quantidade e preço antes de confirmar.';
+        return;
+      }
+      previaPendente = false;
+      previaVoz.hidden = true;
+      inserirRapido({ nome: nome, quantidade: qtd, valorUnitario: preco, sugerido: precoSugeridoVoz });
     }
 
     function desfazerRapido() {
@@ -329,7 +410,9 @@
             if (!ouvindo || sessao !== sessaoVoz) return;
             if (evento.tipo === 'ouvindo') statusVoz.textContent = 'Ouvindo… fale um produto por vez.';
             if (evento.tipo === 'parcial' && evento.texto) statusVoz.textContent = evento.texto;
-            if (evento.tipo === 'resultado' && evento.texto) receberFrase(evento.texto);
+            if (evento.tipo === 'resultado' && evento.texto) receberFrase(
+              evento.alternativas && evento.alternativas.length ? evento.alternativas : [evento.texto]
+            );
             if (evento.tipo === 'erro' || evento.tipo === 'parou') {
               pararVoz();
               statusVoz.textContent = evento.texto || 'Escuta encerrada.';
@@ -337,7 +420,7 @@
           });
           if (!ouvindo || sessao !== sessaoVoz) { await registro.remove(); return; }
           listenerVoz = registro;
-          await vozNativa.iniciar();
+          await vozNativa.iniciar({ produtos: produtos().map(function (p) { return p.nome; }).slice(0, 100) });
           if (!ouvindo || sessao !== sessaoVoz) await vozNativa.parar();
         } else {
           var ClasseVoz = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -346,11 +429,16 @@
           reconhecimentoWeb = web;
           web.lang = 'pt-BR';
           web.continuous = true;
+          web.maxAlternatives = 5;
           web.interimResults = false;
           web.onstart = function () { statusVoz.textContent = 'Ouvindo… fale um produto por vez.'; };
           web.onresult = function (evento) {
             for (var i = evento.resultIndex; i < evento.results.length && ouvindo; i++) {
-              if (evento.results[i].isFinal) receberFrase(evento.results[i][0].transcript);
+              if (evento.results[i].isFinal) {
+                var alternativas = [];
+                for (var j = 0; j < evento.results[i].length; j++) alternativas.push(evento.results[i][j].transcript);
+                receberFrase(alternativas);
+              }
             }
           };
           web.onerror = function (evento) {
@@ -781,6 +869,17 @@
     });
 
     btnVoz.addEventListener('click', function () { prepararSom(); iniciarVoz(); });
+    el.querySelector('#voz-confirmar').addEventListener('click', confirmarPrevia);
+    el.querySelector('#voz-descartar').addEventListener('click', descartarPrevia);
+    [nomeVoz, qtdVoz, precoVoz].forEach(function (campo) {
+      campo.addEventListener('focus', function () {
+        if (ouvindo) {
+          pararVoz();
+          statusVoz.textContent = 'Escuta pausada para editar a prévia.';
+        }
+      });
+    });
+    precoVoz.addEventListener('input', function () { precoSugeridoVoz = false; });
     atalhos.addEventListener('click', function (evento) {
       var botao = evento.target.closest('[data-atalho]');
       if (!botao) return;

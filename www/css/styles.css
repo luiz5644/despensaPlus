@@ -2587,3 +2587,18 @@ body.teclado-aberto .modal {
 .compra-rapida [hidden] {
   display: none;
 }
+
+.previa-voz {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid var(--cor-borda, #cbded2);
+  border-radius: 0.75rem;
+  background: #f1f8f3;
+}
+
+#alternativas-voz {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

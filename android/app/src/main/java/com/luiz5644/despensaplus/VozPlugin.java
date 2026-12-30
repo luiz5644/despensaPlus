@@ -9,6 +9,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -26,6 +27,7 @@ public class VozPlugin extends Plugin {
     private SpeechRecognizer recognizer;
     private boolean ativo = false;
     private int falhas = 0;
+    private ArrayList<String> produtos = new ArrayList<>();
 
     @PluginMethod
     public void iniciar(PluginCall call) {
@@ -53,6 +55,14 @@ public class VozPlugin extends Plugin {
             }
             encerrar();
             try {
+                produtos = new ArrayList<>();
+                JSArray nomes = call.getArray("produtos");
+                if (nomes != null) {
+                    for (int i = 0; i < Math.min(nomes.length(), 100); i++) {
+                        String nome = nomes.optString(i, "").trim();
+                        if (!nome.isEmpty()) produtos.add(nome);
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= 31 &&
                     SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext())) {
                     recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext());
@@ -71,7 +81,13 @@ public class VozPlugin extends Plugin {
                     public void onResults(android.os.Bundle results) {
                         if (!ativo) return;
                         falhas = 0;
-                        emitir("resultado", primeiro(results));
+                        ArrayList<String> frases = results == null ? null :
+                            results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        JSObject dados = new JSObject();
+                        dados.put("tipo", "resultado");
+                        dados.put("texto", primeiro(results));
+                        dados.put("alternativas", new JSArray(frases == null ? new ArrayList<String>() : frases));
+                        notifyListeners("voz", dados);
                         retomar(250);
                     }
                     public void onError(int error) {
@@ -122,6 +138,10 @@ public class VozPlugin extends Plugin {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        if (Build.VERSION.SDK_INT >= 33 && !produtos.isEmpty()) {
+            intent.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, produtos);
+        }
         recognizer.startListening(intent);
     }
 

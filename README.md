@@ -169,7 +169,7 @@ Você pode testar e navegar pelo app diretamente no computador ou no navegador d
 
 O repositório possui uma GitHub Action configurada em `.github/workflows/build-apk.yml` que compila o APK de forma 100% automatizada e o publica na aba **Releases**.
 
-> **Versão atual:** `1.3.0` (`versionCode 7` no Android). Inclui Compra Rápida por voz, atalhos e cadastro manual com sugestões de preço.
+> **Versão atual:** `1.3.1` (`versionCode 8` no Android). Inclui prévia editável da voz, alternativas de transcrição e confirmação antes de adicionar.
 
 ### Passo a passo para gerar uma nova versão:
 

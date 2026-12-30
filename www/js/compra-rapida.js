@@ -16,7 +16,18 @@
     if (/^\d+([,.]\d+)?$/.test(s)) return Number(s.replace(',', '.'));
     var partes = s.split(/\s+/);
     if (!s || partes.some(function (p) { return !Object.prototype.hasOwnProperty.call(numeros, p); })) return NaN;
-    return partes.reduce(function (n, p) { return n + numeros[p]; }, 0);
+    var valores = partes.map(function (p) { return numeros[p]; });
+    if (valores.length > 1) {
+      var i = 0;
+      if (valores[i] >= 100) i++;
+      if (i < valores.length && valores[i] >= 20 && valores[i] < 100 && valores[i] % 10 === 0) i++;
+      if (i < valores.length && valores[i] < 20) i++;
+      if (i !== valores.length) return NaN;
+    }
+    return valores.reduce(function (n, v) { return n + v; }, 0);
+  }
+  function chaveNome(texto) {
+    return D.utils.normalizar(texto).replace(/\b(mucarela|mussarela|mussarella|mozzarella|mozzarela|mozarela|muzzarela|mucarella|muzzarella)s?\b/g, 'mucarela');
   }
   function catalogo(compras) {
     var mapa = {};
@@ -54,6 +65,67 @@
     return numero(s);
   }
   function interpretar(frase, itens) {
+    var originalLimpo = String(frase || '').trim().replace(/[.!?]+$/, '');
+    var palavrasOriginais = originalLimpo.replace(/[,;:](?=\s|$)/g, ' ').split(/\s+/).filter(Boolean);
+    var tokens = palavrasOriginais.map(function (p) { return D.utils.normalizar(p); });
+    if (!tokens.length) return null;
+    var valorExplicito = null;
+    var moeda = tokens.findIndex(function (p) { return p === 'reais' || p === 'real'; });
+    if (moeda > 0) {
+      var inicio = moeda - 1;
+      for (var j = moeda - 1; j >= 0 && moeda - j <= 7; j--) {
+        var candidato = numero(tokens.slice(j, moeda).join(' '));
+        if (Number.isFinite(candidato)) inicio = j;
+      }
+      var trecho = tokens.slice(inicio, moeda).join(' ');
+      if (inicio >= 2 && tokens[inicio - 1] === 'e') {
+        var baseDecimal = numero(tokens[inicio - 2]);
+        var fracaoDecimal = numero(trecho);
+        if (baseDecimal >= 0 && baseDecimal < 20 && fracaoDecimal >= 10 && fracaoDecimal < 100) {
+          trecho = tokens[inicio - 2] + ' e ' + trecho;
+          inicio -= 2;
+        }
+      }
+      var depois = tokens.slice(moeda + 1).join(' ').replace(/^e\s+/, '').replace(/\s+cada$/, '');
+      if (depois) {
+        var centavos = depois.match(/^(.+?)\s+centavos$/);
+        var c = centavos ? numero(centavos[1]) : NaN;
+        if (!Number.isFinite(c) || c < 0 || c >= 100) return null;
+        valorExplicito = numero(trecho) + c / 100;
+      } else valorExplicito = preco(trecho);
+      tokens = tokens.slice(0, inicio);
+      if (tokens[tokens.length - 1] === 'por' || tokens[tokens.length - 1] === 'e' ||
+          tokens[tokens.length - 1] === 'preco' || tokens[tokens.length - 1] === 'valor' ||
+          tokens[tokens.length - 1] === 'a' || tokens[tokens.length - 1] === 'de') tokens.pop();
+    } else if (tokens.length > 1) {
+      var ultimoToken = tokens[tokens.length - 1];
+      var marcador = tokens[tokens.length - 2];
+      if (/^\d+[,.]\d{1,2}$/.test(ultimoToken) ||
+          (/^\d+$/.test(ultimoToken) && (marcador === 'r$' || marcador === 'por'))) {
+        valorExplicito = Number(ultimoToken.replace(',', '.'));
+        tokens.pop();
+        if (['r$', 'por', 'a'].indexOf(tokens[tokens.length - 1]) >= 0) tokens.pop();
+      }
+    }
+    if (valorExplicito !== null) {
+      var qtd = 1;
+      if (tokens.length > 1) {
+        var primeiro = numero(tokens[0]);
+        var ultimo = numero(tokens[tokens.length - 1]);
+        if (Number.isFinite(primeiro) && primeiro > 0) { qtd = primeiro; tokens.shift(); }
+        else if (Number.isFinite(ultimo) && ultimo > 0) { qtd = ultimo; tokens.pop(); }
+      }
+      if (tokens[0] === 'uma' || tokens[0] === 'um') tokens.shift();
+      if (!tokens.length || !Number.isFinite(valorExplicito) || valorExplicito < 0) return null;
+      var nomeFalado = tokens.map(function (t) {
+        var indice = palavrasOriginais.findIndex(function (p) { return D.utils.normalizar(p) === t; });
+        return indice >= 0 ? palavrasOriginais[indice] : t;
+      }).join(' ');
+      var encontrado = itens.filter(function (p) { return chaveNome(p.nome) === chaveNome(nomeFalado); })[0];
+      var nomeFinal = encontrado ? encontrado.nome :
+        (chaveNome(nomeFalado) === 'mucarela' ? 'Muçarela' : D.utils.capitalizar(nomeFalado));
+      return { nome: nomeFinal, quantidade: qtd, valorUnitario: valorExplicito, sugerido: false };
+    }
     var original = String(frase || '').trim().replace(/[.!?]+$/, '');
     var s = D.utils.normalizar(original).replace(/r\$/g, '').replace(/[,;]\s*(?=[a-z])/g, ' ').trim();
     if (!s) return null;
@@ -92,5 +164,18 @@
     return { nome: nome, quantidade: quantidade, valorUnitario: valor === null && conhecido ? conhecido.preco : valor,
       sugerido: valor === null && Boolean(conhecido) };
   }
-  D.compraRapida = { catalogo: catalogo, interpretar: interpretar };
+  function melhorAlternativa(frases, itens) {
+    var melhor = null;
+    (frases || []).slice(0, 5).forEach(function (frase, indice) {
+      if (!frase) return;
+      var dados = interpretar(frase, itens);
+      if (!dados) return;
+      var conhecido = itens.some(function (p) { return chaveNome(p.nome) === chaveNome(dados.nome); });
+      var pontos = (conhecido ? 4 : 0) + (dados.valorUnitario != null && !dados.sugerido ? 3 : 0) -
+        (dados.valorUnitario == null ? 2 : 0) - indice * 0.1;
+      if (!melhor || pontos > melhor.pontos) melhor = { texto: frase, dados: dados, pontos: pontos };
+    });
+    return melhor;
+  }
+  D.compraRapida = { catalogo: catalogo, interpretar: interpretar, melhorAlternativa: melhorAlternativa };
 })(window.Despensa);
